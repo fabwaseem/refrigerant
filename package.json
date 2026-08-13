@@ -17,11 +17,12 @@
     "db:reset": "tsx --env-file=.env.local src/db/reset.ts",
     "test:db": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/run.ts",
     "test:phase2": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase2.ts",
-    "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3 && pnpm test:phase4 && pnpm test:phase5",
+    "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3 && pnpm test:phase4 && pnpm test:phase5 && pnpm test:phase6",
     "demo:recovery": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/demo-recovery.ts",
     "test:phase3": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase3.ts",
     "test:phase4": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase4.ts",
-    "test:phase5": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase5.ts"
+    "test:phase5": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase5.ts",
+    "test:phase6": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase6.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

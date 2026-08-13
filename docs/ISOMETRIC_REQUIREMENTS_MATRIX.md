@@ -118,15 +118,15 @@ supplies it.
 
 | ID | Clause | Requirement | Data required | Entity | Mandatory? | Capture | Evidence | Validation | Report | Impl | Tested |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| REQ-70 | §TBC | Every material record has a complete audit trail | actor, action, before, after, reason, timestamp | AuditEvent | Yes | System | — | Append-only; no delete | Audit history | ☐ | ☐ |
-| REQ-71 | §TBC | Evidence linked to the specific event it supports | entity_type, entity_id | EvidenceFile | Yes | System | — | FK resolves | Evidence index | ☐ | ☐ |
-| REQ-72 | §TBC | Evidence integrity verifiable | checksum, size, mime_type | EvidenceFile | Yes | System | — | SHA-256 computed on upload | Evidence index | ☐ | ☐ |
-| REQ-73 | §TBC | Evidence never replaced in place; replacement is a new version | supersedes_id, version | EvidenceFile | Yes | System | — | Old row retained | Evidence index | ☐ | ☐ |
-| REQ-74 | §TBC | Deletions are soft/voided with a reason, never hard | voided_at, void_reason | All material | Yes | System | — | No hard DELETE | Audit | ☐ | ☐ |
-| REQ-75 | §TBC | Mass balance reconciles across the full chain | see LINEAGE_AND_MASS_BALANCE_SPEC | — | Yes | System | — | Unaccounted ≈ 0 | Mass balance | ☐ | ☐ |
-| REQ-76 | §TBC | Backward trace from destruction to every contributing recovery | lineage edges | MaterialMovement | Yes | System | — | Terminates; no cycles | Lineage report | ☐ | ☐ |
-| REQ-77 | §TBC | Verifier has read-only access to all of the above | role = verifier | User | Yes | RBAC | — | No write permission grants | — | ☐ | ☐ |
-| REQ-78 | §TBC | Period cannot be declared ready while blocking issues remain | readiness checks | ReportingPeriod | Yes | System | — | Lock blocked by open blocking exceptions | Readiness | ☐ | ☐ |
+| REQ-70 | §TBC | Every material record has a complete audit trail | actor, action, before, after, reason, timestamp | AuditEvent | Yes | System | — | Append-only; no delete | Audit history | ✅ | ✅ |
+| REQ-71 | §TBC | Evidence linked to the specific event it supports | entity_type, entity_id | EvidenceFile | Yes | System | — | FK resolves | Evidence index | ✅ | ✅ |
+| REQ-72 | §TBC | Evidence integrity verifiable | checksum, size, mime_type | EvidenceFile | Yes | System | — | SHA-256 computed on upload | Evidence index | ✅ | ✅ |
+| REQ-73 | §TBC | Evidence never replaced in place; replacement is a new version | supersedes_id, version | EvidenceFile | Yes | System | — | Old row retained | Evidence index | ✅ | ✅ |
+| REQ-74 | §TBC | Deletions are soft/voided with a reason, never hard | voided_at, void_reason | All material | Yes | System | — | No hard DELETE | Audit | ✅ | ✅ |
+| REQ-75 | §TBC | Mass balance reconciles across the full chain | see LINEAGE_AND_MASS_BALANCE_SPEC | — | Yes | System | — | Unaccounted ≈ 0 | Mass balance | ✅ | ✅ |
+| REQ-76 | §TBC | Backward trace from destruction to every contributing recovery | lineage edges | MaterialMovement | Yes | System | — | Terminates; no cycles | Lineage report | ✅ | ✅ |
+| REQ-77 | §TBC | Verifier has read-only access to all of the above | role = verifier | User | Yes | RBAC | — | No write permission grants | — | ✅ | ✅ |
+| REQ-78 | §TBC | Period cannot be declared ready while blocking issues remain | readiness checks | ReportingPeriod | Yes | System | — | Lock blocked by open blocking exceptions | Readiness | ✅ | ✅ |
 | REQ-79 | §TBC | Exportable verification package covering the full dataset | archive contents | — | Yes | Job | All evidence | Package completeness check | Verification package | ☐ | ☐ |
 
 ---

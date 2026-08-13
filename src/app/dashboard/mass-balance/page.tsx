@@ -1,220 +1,296 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, TriangleAlert } from "lucide-react";
-import { Page, PageHeader, Panel } from "@/components/dashboard/page-shell";
-import { MaterialFlow } from "@/components/dashboard/material-flow";
-import { Quantity } from "@/components/quantity";
+import { ArrowRight, Check, TriangleAlert } from "lucide-react";
 import {
-  CONTAINERS,
-  MOVEMENTS,
-  PROJECT,
-  TOTAL_DESTROYED,
-  TOTAL_RECORDED_LOSS,
-  TOTAL_RECOVERED,
-  containerBalance,
-  materialFlow,
-} from "@/lib/data";
-import { formatDate, formatKg } from "@/lib/format";
+  Page,
+  PageHeader,
+  Panel,
+  EmptyState,
+} from "@/components/dashboard/page-shell";
+import { SeverityBadge, StatusBadge } from "@/components/status-badge";
+import { requireDashboardContext } from "@/server/context";
+import {
+  discrepancySummary,
+  periodMovement,
+  periodReadiness,
+  projectMassBalance,
+} from "@/server/mass-balance";
+import { getActivePeriod } from "@/server/queries/periods";
+import { humanise } from "@/lib/labels";
+import { formatDate, formatDateTime, formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Mass Balance" };
+export const metadata: Metadata = { title: "Mass balance" };
 
-export default function MassBalancePage() {
-  const held = CONTAINERS.reduce(
-    (a, c) => a + Math.max(containerBalance(c.id), 0),
-    0,
-  );
-  const fedToDestruction = MOVEMENTS.filter(
-    (m) => m.movementType === "Destruction feed",
-  ).reduce((a, m) => a + m.sources.reduce((b, s) => b + s.quantity, 0), 0);
+/**
+ * Live data.
+ *
+ * Two kinds of number live on this page and the layout keeps them apart on purpose:
+ * the conservation identity, where anything but zero is a software defect, and the
+ * discrepancy checks, where a non-zero result is expected and operationally
+ * meaningful (LINEAGE_AND_MASS_BALANCE_SPEC §4.1 vs §4.3).
+ */
+export default async function MassBalancePage() {
+  const { activeProject } = await requireDashboardContext();
 
-  const accounted = held + fedToDestruction + TOTAL_RECORDED_LOSS;
-  const unaccounted = Math.round((TOTAL_RECOVERED - accounted) * 10) / 10;
-  const reconciled = Math.abs(unaccounted) < 0.15;
+  const [statement, discrepancies, readiness, period] = await Promise.all([
+    projectMassBalance(activeProject.id),
+    discrepancySummary(activeProject.id),
+    periodReadiness(activeProject.id),
+    getActivePeriod(activeProject.id),
+  ]);
 
-  const lossEvents = MOVEMENTS.filter((m) => m.loss > 0);
+  const movement = period
+    ? await periodMovement(activeProject.id, period.periodStart, period.periodEnd)
+    : null;
 
-  const containersWithBalance = CONTAINERS.map((c) => ({
-    container: c,
-    balance: containerBalance(c.id),
-  }))
-    .filter((r) => r.balance > 0)
-    .sort((a, b) => b.balance - a.balance);
+  const open = discrepancies.filter((d) => d.status !== "resolved");
 
   return (
     <Page>
       <PageHeader
         title="Mass balance"
-        meta="Opening + inflows − outflows − destruction − losses = closing. Computed from the movement ledger."
+        meta={
+          period ? (
+            <>
+              Reporting period {formatDate(period.periodStart)} –{" "}
+              {formatDate(period.periodEnd)} · {humanise(period.status)}
+            </>
+          ) : (
+            "No open reporting period"
+          )
+        }
       />
 
-      {/* ---------------- Project-level reconciliation ---------------- */}
-      <Panel title="Project reconciliation" className="mb-4" bodyClassName="p-5">
-        <dl className="space-y-0">
-          <BalanceRow label="Total recovered" value={TOTAL_RECOVERED} emphasis />
-          <BalanceRow label="Held in containers" value={held} sign="−" />
-          <BalanceRow label="Fed to destruction" value={fedToDestruction} sign="−" />
-          <BalanceRow
-            label="Recorded and approved losses"
-            value={TOTAL_RECORDED_LOSS}
-            sign="−"
-            warn
-          />
-        </dl>
-
-        <div
-          className={cn(
-            "mt-4 flex items-center justify-between border-t-2 pt-4",
-            reconciled ? "text-success" : "text-critical",
-          )}
-        >
-          <span className="flex items-center gap-2 text-[14px] font-medium">
-            {reconciled ? (
-              <Check className="size-4" strokeWidth={2} />
-            ) : (
-              <TriangleAlert className="size-4" strokeWidth={1.75} />
+      {/* ---------------- §4.1 conservation ---------------- */}
+      <div
+        className={cn(
+          "mb-4 flex items-start gap-3 rounded-xl border px-4 py-3",
+          statement.reconciles
+            ? "border-success/30 bg-success-muted"
+            : "border-critical/30 bg-critical-muted",
+        )}
+      >
+        {statement.reconciles ? (
+          <Check className="mt-0.5 size-4 shrink-0 text-success" strokeWidth={2} />
+        ) : (
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-critical" strokeWidth={1.5} />
+        )}
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              "text-[13px] font-medium",
+              statement.reconciles
+                ? "text-success-foreground dark:text-success"
+                : "text-critical-foreground dark:text-critical",
             )}
-            {reconciled ? "Fully accounted for" : "Unaccounted"}
-          </span>
-          <span className="font-mono text-[20px] font-medium tabular-nums">
-            {formatKg(Math.abs(unaccounted))}
-            <span className="ml-1 text-[12px] font-normal opacity-70">kg</span>
-          </span>
+          >
+            {statement.reconciles
+              ? "Conservation holds exactly"
+              : `${statement.unaccounted} kg cannot be accounted for`}
+          </p>
+          <p className="mt-1 text-[12px] text-muted-foreground">
+            {statement.reconciles
+              ? "Recovered mass equals held plus destroyed plus losses, to the gram."
+              : "This is a system defect, not an operational discrepancy — physical losses are already recorded on the right-hand side."}
+          </p>
         </div>
+      </div>
 
-        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          Every kilogram recovered is either still held in a container, has been fed
-          to a destruction batch, or has been explicitly written off as a recorded
-          loss. Anything left over is unexplained and blocks verification.
-        </p>
+      <Panel title="Project conservation" bodyClassName="p-0">
+        <table className="w-full text-[13px]">
+          <tbody>
+            <BalanceRow label="Recovered into the system" value={statement.recovered} />
+            <tr className="border-b">
+              <td
+                colSpan={2}
+                className="px-4 py-1.5 text-[11px] tracking-[0.06em] text-muted-foreground uppercase"
+              >
+                accounted for by
+              </td>
+            </tr>
+            <BalanceRow label="Held in containers" value={statement.held} indent />
+            <BalanceRow label="Destroyed" value={statement.destroyed} indent />
+            <BalanceRow
+              label="Other outflows — samples, shortfalls, leakage"
+              value={statement.otherOutflows}
+              indent
+            />
+            <BalanceRow label="Recorded losses" value={statement.losses} indent />
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2">
+              <td className="px-4 py-3 text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
+                Unaccounted
+              </td>
+              <td
+                className={cn(
+                  "px-4 py-3 text-right font-mono text-[15px] font-medium tabular-nums",
+                  statement.reconciles ? "text-success" : "text-critical",
+                )}
+              >
+                {statement.unaccounted}
+                <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                  kg
+                </span>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Panel title="Material flow" className="lg:col-span-5" bodyClassName="p-5">
-          <MaterialFlow stages={materialFlow()} />
+      {/* ---------------- §4.2 period movement ---------------- */}
+      {movement ? (
+        <Panel title="Period movement" bodyClassName="p-0" className="mt-4">
+          <table className="w-full text-[13px]">
+            <tbody>
+              <BalanceRow label="Opening balance" value={movement.opening} />
+              <BalanceRow label="Recovered in period" value={movement.recovered} indent />
+              <BalanceRow label="Destroyed in period" value={movement.destroyed} indent />
+              <BalanceRow label="Other outflows" value={movement.otherOutflows} indent />
+              <BalanceRow label="Losses" value={movement.losses} indent />
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2">
+                <td className="px-4 py-3 text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
+                  Closing balance
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-[15px] font-medium tabular-nums">
+                  {movement.closing}
+                  <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                    kg
+                  </span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+          <p className="border-t px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+            The opening balance is recomputed from the ledger as of the period start, not
+            stored. A stored figure would be a second source of truth, and it would drift
+            the first time a back-dated correction landed.
+          </p>
         </Panel>
+      ) : null}
 
-        <div className="flex flex-col gap-4 lg:col-span-7">
-          {/* Losses — spec requires these be visible, never absorbed */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-12">
+        {/* ---------------- §4.3 discrepancies ---------------- */}
+        <div className="lg:col-span-7">
           <Panel
-            title="Recorded losses"
+            title="Discrepancy checks"
             bodyClassName="p-0"
             action={
-              <span className="font-mono text-[12px] text-warning tabular-nums">
-                {formatKg(TOTAL_RECORDED_LOSS)} kg total
+              <Link
+                href="/dashboard/exceptions"
+                className="text-[12px] text-muted-foreground underline-offset-4 hover:underline"
+              >
+                All exceptions
+              </Link>
+            }
+          >
+            {open.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="Every measurement agrees within tolerance"
+                  detail="These checks compare two independent measurements of the same physical quantity. Unlike the identity above, a non-zero result here is expected and operationally meaningful."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {open.map((row) => (
+                  <li key={row.reference}>
+                    <Link
+                      href={`/dashboard/exceptions/${row.reference}`}
+                      className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent/50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="text-[13px] font-medium">{row.check}</span>
+                          <SeverityBadge severity={humanise(row.severity)} />
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {row.reference}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+                          {row.entityLabel} · {formatDateTime(row.detectedAt.toISOString())}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[13px] tabular-nums">
+                        {row.variance}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        {/* ---------------- Readiness ---------------- */}
+        <div className="lg:col-span-5">
+          <Panel
+            title="Period readiness"
+            bodyClassName="p-0"
+            action={
+              <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                {readiness.passed}/{readiness.total}
               </span>
             }
           >
             <ul className="divide-y">
-              {lossEvents.map((movement) => (
-                <li key={movement.id}>
+              {readiness.checks.map((check) => (
+                <li key={check.label}>
                   <Link
-                    href={`/dashboard/movements/${movement.reference}`}
-                    className="flex items-start justify-between gap-4 px-4 py-3 transition-colors hover:bg-accent/50"
+                    href={check.href}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent/50"
                   >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-mono text-[12px]">
-                          {movement.reference}
-                        </span>
-                        <span className="text-[13px]">{movement.movementType}</span>
+                    <span className="mt-0.5 shrink-0">
+                      {check.state === "pass" ? (
+                        <Check className="size-4 text-success" strokeWidth={2} />
+                      ) : (
+                        <TriangleAlert
+                          className={cn(
+                            "size-4",
+                            check.blocking ? "text-critical" : "text-warning",
+                          )}
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium">
+                        {check.label}
+                        {check.state === "fail" && check.blocking ? (
+                          <span className="rounded bg-critical-muted px-1 py-px font-mono text-[9px] tracking-wide text-critical uppercase">
+                            blocks lock
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="mt-0.5 block text-[12px] text-muted-foreground">
-                        {movement.notes ??
-                          `${movement.operator} · ${formatDate(movement.occurredAt)}`}
+                      <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
+                        {check.detail}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[13px] text-warning tabular-nums">
-                      {formatKg(movement.loss)} kg
-                    </span>
+                    <ArrowRight
+                      className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                      strokeWidth={1.5}
+                    />
                   </Link>
                 </li>
               ))}
             </ul>
-          </Panel>
-
-          {/* Balance by container */}
-          <Panel
-            title="Balance by container"
-            bodyClassName="p-0"
-            action={
-              <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
-                {formatKg(held)} kg held
+            <div className="flex items-center justify-between border-t px-4 py-3">
+              <span className="text-[12px] text-muted-foreground">
+                {readiness.blockers === 0
+                  ? "Nothing is blocking a period lock"
+                  : `${readiness.blockers} blocking ${readiness.blockers === 1 ? "check" : "checks"}`}
               </span>
-            }
-          >
-            <div className="max-h-96 overflow-y-auto">
-              <table className="w-full text-[13px]">
-                <thead className="sticky top-0 bg-card">
-                  <tr className="border-b">
-                    {["Container", "Type", "Balance", "Capacity"].map((h, i) => (
-                      <th
-                        key={h}
-                        className={cn(
-                          "px-4 py-2.5 text-[11px] font-medium tracking-[0.04em] whitespace-nowrap text-muted-foreground uppercase",
-                          i >= 2 ? "text-right" : "text-left",
-                        )}
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {containersWithBalance.map(({ container, balance }) => (
-                    <tr key={container.id} className="border-b last:border-b-0">
-                      <td className="px-4 py-2.5">
-                        <Link
-                          href={`/dashboard/containers/${container.code}`}
-                          className="font-mono text-[12px] underline-offset-4 hover:underline"
-                        >
-                          {container.code}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">
-                        {container.containerType}
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <Quantity value={balance} className="font-mono text-[12px]" />
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-[12px] text-muted-foreground tabular-nums">
-                        {container.capacity}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <StatusBadge
+                status={readiness.blockers === 0 ? "Approved" : "Blocked"}
+                dot={false}
+              />
             </div>
-          </Panel>
-
-          <Panel title="Configured tolerances" bodyClassName="p-5">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-              {[
-                ["Receipt", `${PROJECT.tolerances.receiptKg} kg`],
-                ["Transfer", `${PROJECT.tolerances.transferKg} kg`],
-                ["Shipment", `${PROJECT.tolerances.shipmentPercent}%`],
-                ["Composition", `±${PROJECT.tolerances.compositionPercent}%`],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-                    {label}
-                  </dt>
-                  <dd className="mt-1 font-mono text-[15px] tabular-nums">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-4 border-t pt-4 text-[11px] leading-relaxed text-muted-foreground">
-              Tolerances are project configuration rather than hard-coded rules, so
-              they can differ by methodology version, country or project without a
-              code change.
-            </p>
           </Panel>
         </div>
       </div>
-
-      <p className="mt-6 text-[11px] text-muted-foreground">
-        Destroyed quantity to date: {formatKg(TOTAL_DESTROYED)} kg.
-      </p>
     </Page>
   );
 }
@@ -222,37 +298,21 @@ export default function MassBalancePage() {
 function BalanceRow({
   label,
   value,
-  sign,
-  emphasis,
-  warn,
+  indent,
 }: {
   label: string;
-  value: number;
-  sign?: string;
-  emphasis?: boolean;
-  warn?: boolean;
+  value: string;
+  indent?: boolean;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b py-2.5 last:border-b-0">
-      <dt
-        className={cn(
-          "text-[13px]",
-          emphasis ? "font-medium" : "text-muted-foreground",
-        )}
-      >
-        {sign ? <span className="mr-1.5 text-muted-foreground">{sign}</span> : null}
+    <tr className="border-b">
+      <td className={cn("px-4 py-2.5", indent && "pl-8 text-muted-foreground")}>
         {label}
-      </dt>
-      <dd
-        className={cn(
-          "font-mono tabular-nums",
-          emphasis ? "text-[16px] font-medium" : "text-[14px]",
-          warn && value > 0 && "text-warning",
-        )}
-      >
-        {formatKg(value)}
-        <span className="ml-1 text-[11px] font-normal text-muted-foreground">kg</span>
-      </dd>
-    </div>
+      </td>
+      <td className="px-4 py-2.5 text-right font-mono text-[13px] tabular-nums">
+        {formatKg(Number(value))}
+        <span className="ml-1 text-[11px] text-muted-foreground">kg</span>
+      </td>
+    </tr>
   );
 }

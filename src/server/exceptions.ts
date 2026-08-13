@@ -4,6 +4,8 @@ import { db, type Database } from "@/db";
 import { exception, projectConfig } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { abs, formatDecimal, parseDecimal, type Decimal } from "@/lib/decimal";
+import { AuthorizationError, type ProjectAccess } from "@/lib/auth/session";
+import { ROLE_CONSTRAINTS, roleHasPermission } from "@/lib/auth/permissions";
 
 /**
  * Automatic exception raising.
@@ -148,18 +150,27 @@ export function varianceDetail(params: {
   };
 }
 
+export type ResolutionType =
+  | "corrected_source_record"
+  | "approved_loss"
+  | "accepted_with_justification"
+  | "voided_transaction";
+
+/**
+ * Closing an exception — workflow W9.
+ *
+ * The project is taken from the **exception row**, never from the caller. Trusting a
+ * caller-supplied project id here would let an exception be closed from a project the
+ * user has no access to, and audited under the wrong one.
+ *
+ * Facility and laboratory users may only close an exception as
+ * `accepted_with_justification` (role footnote in MVP_WORKFLOW_AND_SCREEN_MAP §2):
+ * correcting a source record or voiding a transaction are project-manager decisions.
+ */
 export async function resolveException(
+  access: ProjectAccess,
   exceptionId: string,
-  input: {
-    resolutionType:
-      | "corrected_source_record"
-      | "approved_loss"
-      | "accepted_with_justification"
-      | "voided_transaction";
-    note: string;
-    actor: { id: string; label: string };
-    projectId: string;
-  },
+  input: { resolutionType: ResolutionType; note: string },
 ) {
   if (!input.note || input.note.trim().length < 10) {
     throw new Error(
@@ -167,16 +178,34 @@ export async function resolveException(
     );
   }
 
+  const [previous] = await db
+    .select()
+    .from(exception)
+    .where(eq(exception.id, exceptionId))
+    .limit(1);
+
+  if (!previous) throw new Error("Unknown exception");
+  if (previous.status === "resolved") throw new Error("This exception is already resolved");
+
+  if (previous.projectId !== access.projectId) {
+    throw new AuthorizationError("That exception belongs to a different project");
+  }
+  if (!roleHasPermission(access.role, "exception.resolve")) {
+    throw new AuthorizationError(
+      `Role "${access.role}" does not hold "exception.resolve"`,
+    );
+  }
+
+  const restricted =
+    access.role === "facility_operator" || access.role === "laboratory";
+
+  if (restricted && input.resolutionType !== ROLE_CONSTRAINTS.restrictedResolutionType) {
+    throw new AuthorizationError(
+      `Role "${access.role}" may only close an exception as "accepted with justification"`,
+    );
+  }
+
   return db.transaction(async (tx) => {
-    const [previous] = await tx
-      .select()
-      .from(exception)
-      .where(eq(exception.id, exceptionId))
-      .limit(1);
-
-    if (!previous) throw new Error("Unknown exception");
-    if (previous.status === "resolved") throw new Error("Already resolved");
-
     const [row] = await tx
       .update(exception)
       .set({
@@ -184,20 +213,66 @@ export async function resolveException(
         resolutionType: input.resolutionType,
         resolutionNote: input.note,
         resolvedAt: new Date(),
-        resolvedBy: input.actor.id,
+        resolvedBy: access.user.id,
       })
       .where(eq(exception.id, exceptionId))
       .returning();
 
     await recordAudit(tx, {
-      projectId: input.projectId,
-      actor: input.actor,
+      projectId: previous.projectId,
+      actor: { id: access.user.id, label: access.user.name },
       action: "exception.resolve",
       entityType: "exception",
       entityId: exceptionId,
       previousValue: { status: previous.status },
       newValue: { status: "resolved", resolutionType: input.resolutionType },
       reason: input.note,
+    });
+
+    return row;
+  });
+}
+
+/** Puts an exception on someone's desk. Assignment is not a resolution. */
+export async function assignException(
+  access: ProjectAccess,
+  exceptionId: string,
+  assigneeUserId: string | null,
+) {
+  const [previous] = await db
+    .select()
+    .from(exception)
+    .where(eq(exception.id, exceptionId))
+    .limit(1);
+
+  if (!previous) throw new Error("Unknown exception");
+  if (previous.projectId !== access.projectId) {
+    throw new AuthorizationError("That exception belongs to a different project");
+  }
+  if (!roleHasPermission(access.role, "exception.assign")) {
+    throw new AuthorizationError(
+      `Role "${access.role}" does not hold "exception.assign"`,
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(exception)
+      .set({
+        assignedTo: assigneeUserId,
+        status: previous.status === "open" ? "assigned" : previous.status,
+      })
+      .where(eq(exception.id, exceptionId))
+      .returning();
+
+    await recordAudit(tx, {
+      projectId: previous.projectId,
+      actor: { id: access.user.id, label: access.user.name },
+      action: "exception.assign",
+      entityType: "exception",
+      entityId: exceptionId,
+      previousValue: { assignedTo: previous.assignedTo, status: previous.status },
+      newValue: { assignedTo: assigneeUserId, status: row.status },
     });
 
     return row;

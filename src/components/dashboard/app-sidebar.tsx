@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { CircleUser, ChevronsUpDown, LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import {
@@ -29,14 +29,32 @@ import {
 import { Mark } from "@/components/landing/mark";
 import { NAV_GROUPS } from "./nav-config";
 import { cn } from "@/lib/utils";
+import { signOut } from "@/lib/auth/client";
+import type { DashboardContext } from "@/server/context";
+import { roleHasPermission } from "@/lib/auth/permissions";
+
+/** Human label for a project role. */
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Administrator",
+  project_manager: "Project manager",
+  technician: "Field technician",
+  facility_operator: "Facility operator",
+  laboratory: "Laboratory / QA",
+  destruction_facility: "Destruction facility",
+  verifier: "Auditor / verifier",
+};
 
 export function AppSidebar({
   counts,
+  context,
 }: {
   counts: { exceptions: number; review: number; samples: number };
+  context: DashboardContext;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const role = context.role;
 
   return (
     <Sidebar collapsible="icon">
@@ -58,7 +76,7 @@ export function AppSidebar({
                   Cryolith
                 </span>
                 <span className="truncate text-[11px] text-muted-foreground">
-                  UAE-RFG-001
+                  {context.activeProject?.projectCode ?? "—"}
                 </span>
               </span>
             </SidebarMenuButton>
@@ -76,7 +94,9 @@ export function AppSidebar({
             ) : null}
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.map((item) => {
+                {group.items
+                  .filter((item) => !item.permission || (role && roleHasPermission(role, item.permission)))
+                  .map((item) => {
                   // Exact match at the dashboard root, prefix match elsewhere so
                   // a detail page keeps its register highlighted.
                   const active =
@@ -128,10 +148,10 @@ export function AppSidebar({
                 </span>
                 <span className="grid flex-1 text-left leading-tight">
                   <span className="truncate text-[13px] font-medium">
-                    Layla Hassan
+                    {context.user.name}
                   </span>
                   <span className="truncate text-[11px] text-muted-foreground">
-                    Project manager
+                    {role ? (ROLE_LABEL[role] ?? role) : "No project role"}
                   </span>
                 </span>
                 <ChevronsUpDown className="ml-auto size-4" strokeWidth={1.5} />
@@ -139,7 +159,7 @@ export function AppSidebar({
 
               <DropdownMenuContent side="top" align="start" className="min-w-56">
                 <DropdownMenuLabel className="font-normal text-muted-foreground">
-                  layla.hassan@meridian.ae
+                  {context.user.email}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -155,7 +175,13 @@ export function AppSidebar({
                   {resolvedTheme === "dark" ? "Light theme" : "Dark theme"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href="/sign-in" />}>
+                <DropdownMenuItem
+                  onClick={async () => {
+                    await signOut();
+                    router.push("/sign-in");
+                    router.refresh();
+                  }}
+                >
                   <LogOut className="size-4" strokeWidth={1.5} />
                   Sign out
                 </DropdownMenuItem>

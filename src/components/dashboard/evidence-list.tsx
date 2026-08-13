@@ -1,9 +1,52 @@
 import { FileText, Image as ImageIcon, MapPin, PenLine } from "lucide-react";
-import type { Evidence } from "@/lib/domain";
 import { formatDateTime } from "@/lib/format";
 import { EmptyState } from "./page-shell";
 
-function iconFor(kind: Evidence["kind"]) {
+/**
+ * Normalised evidence item.
+ *
+ * Structural rather than tied to either source, so DB-backed screens and the
+ * screens still reading the seeded module can share one component while the
+ * migration runs phase by phase.
+ */
+export type EvidenceItem = {
+  id: string;
+  kind: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  checksum: string;
+};
+
+/** Maps an `evidence_file` row onto the shape above. */
+export function fromEvidenceRow(row: {
+  id: string;
+  documentType: string;
+  filename: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedByName: string | null;
+  uploadedAt: Date;
+  checksumSha256: string;
+}): EvidenceItem {
+  return {
+    id: row.id,
+    kind: row.documentType
+      .split("_")
+      .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+      .join(" "),
+    filename: row.filename,
+    mimeType: row.mimeType,
+    sizeBytes: Number(row.fileSize),
+    uploadedBy: row.uploadedByName ?? "—",
+    uploadedAt: row.uploadedAt.toISOString(),
+    checksum: row.checksumSha256,
+  };
+}
+
+function iconFor(kind: string) {
   if (kind.includes("photo")) return ImageIcon;
   if (kind === "GPS record") return MapPin;
   if (kind === "Technician attestation") return PenLine;
@@ -21,7 +64,7 @@ function formatBytes(bytes: number) {
  * checksum rather than a rendered preview — this build has no object storage
  * behind it, and showing a stand-in image would misrepresent what is on file.
  */
-export function EvidenceList({ items }: { items: Evidence[] }) {
+export function EvidenceList({ items }: { items: EvidenceItem[] }) {
   if (items.length === 0) {
     return (
       <EmptyState

@@ -2,61 +2,60 @@ import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { Page, PageHeader, LinkButton } from "@/components/dashboard/page-shell";
 import { RecoveriesTable, type RecoveryRow } from "./recoveries-table";
-import {
-  EXCEPTIONS,
-  RECOVERIES,
-  containerById,
-  evidenceFor,
-  siteName,
-  technicianName,
-  TOTAL_RECOVERED,
-} from "@/lib/data";
+import { requireDashboardContext } from "@/server/context";
+import { listRecoveries } from "@/server/queries/recoveries";
+import { roleHasPermission } from "@/lib/auth/permissions";
+import { humanise } from "@/lib/labels";
 import { formatKg } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Recoveries" };
 
-const REQUIRED_EVIDENCE = ["Equipment photo", "Nameplate photo"];
+/** Live data — nothing on this page comes from the seeded module any more. */
+export default async function RecoveriesPage() {
+  const { activeProject, role } = await requireDashboardContext();
+  const records = await listRecoveries(activeProject.id);
 
-export default function RecoveriesPage() {
-  const openExceptionRefs = new Set(
-    EXCEPTIONS.filter((e) => e.status !== "Resolved" && e.entityType === "Recovery").map(
-      (e) => e.entityId,
-    ),
-  );
+  const rows: RecoveryRow[] = records.map((r) => ({
+    reference: r.reference,
+    date: r.recoveredAt,
+    site: r.site,
+    technician: r.technician,
+    refrigerant: r.refrigerant,
+    quantity: Number(r.quantity),
+    container: r.container,
+    status: humanise(r.status),
+    /* Both photographs plus the signed declaration. Anything less and the record
+       cannot be accepted (REQ-20/22). */
+    evidenceComplete: r.evidenceCount >= 2 && r.hasAttestation,
+    hasException: false,
+  }));
 
-  const rows: RecoveryRow[] = RECOVERIES.map((r) => {
-    const held = evidenceFor(r.reference).map((e) => e.kind);
-    return {
-      reference: r.reference,
-      date: r.recoveredAt,
-      site: siteName(r.collectionPointId),
-      technician: technicianName(r.technicianId),
-      refrigerant: r.refrigerant,
-      quantity: r.quantity,
-      container: containerById.get(r.containerId)?.code ?? "—",
-      status: r.status,
-      evidenceComplete: REQUIRED_EVIDENCE.every((kind) =>
-        held.includes(kind as never),
-      ),
-      hasException: openExceptionRefs.has(r.reference),
-    };
-  }).sort((a, b) => b.date.localeCompare(a.date));
+  const posted = records.filter((r) => r.status === "accepted");
+  const total = posted.reduce((sum, r) => sum + Number(r.quantity), 0);
 
   return (
     <Page>
       <PageHeader
         title="Recoveries"
         meta={
-          <>
-            {RECOVERIES.length} events · {formatKg(TOTAL_RECOVERED)} kg recovered in
-            the current reporting period
-          </>
+          records.length === 0 ? (
+            "No recovery events recorded yet"
+          ) : (
+            <>
+              {records.length} events · {formatKg(total)} kg accepted into the ledger
+              {records.length !== posted.length
+                ? ` · ${records.length - posted.length} not yet accepted`
+                : ""}
+            </>
+          )
         }
         actions={
-          <LinkButton href="/dashboard/recoveries/new">
-            <Plus className="size-3.5" strokeWidth={1.75} />
-            New recovery
-          </LinkButton>
+          roleHasPermission(role, "recovery.create") ? (
+            <LinkButton href="/dashboard/recoveries/new">
+              <Plus className="size-3.5" strokeWidth={1.75} />
+              New recovery
+            </LinkButton>
+          ) : undefined
         }
       />
       <RecoveriesTable rows={rows} />

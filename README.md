@@ -229,8 +229,8 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 0 | Requirements matrix, data model, lineage/mass-balance spec, workflow map | ✅ done |
 | 1 | Schema, migrations, auth, RBAC, audit, evidence storage | ✅ done — 28 tests |
 | 2 | Ledger posting primitive, recovery service | ✅ done — 25 tests |
-| 2 | Recovery UI wired to the database | ⬜ next |
-| 3 | Inventory, receipt, transfer/consolidation, lineage engine | ⬜ |
+| 2 | Auth, RBAC and recovery screens wired to the database | ✅ done |
+| 3 | Inventory, receipt, transfer/consolidation, lineage engine | ⬜ next |
 | 4 | Sampling & laboratory | ⬜ |
 | 5 | Shipment & destruction | ⬜ |
 | 6 | Mass balance & exceptions | ⬜ |
@@ -238,8 +238,13 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 8 | Hardening & pilot | ⬜ |
 
 ```bash
-pnpm test:all     # Phase 1 (28) + Phase 2 (25), against the real database
+pnpm test:all         # Phase 1 (28) + Phase 2 (25), against the real database
+pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
+
+`demo:recovery` creates, submits and accepts a recovery **through the services**, so
+the resulting rows have passed the same validation a real submission would. A demo that
+inserted rows directly would prove nothing about whether the workflow works.
 
 ### What the database enforces on its own
 
@@ -265,12 +270,23 @@ same cylinder would both see a sufficient balance and both commit. The test
 bigint at scale 3 and only renders to a decimal string at the database boundary.
 Postgres returns `numeric` as a string precisely so this stays lossless.
 
+## What is live vs still seeded
+
+**Live against Postgres:** sign-in/sign-up, route protection, the dashboard shell
+(project selector, sidebar, global search, notifications), and the recovery register,
+detail page and review workflow.
+
+**Still reading `src/lib/data.ts`** (the in-memory seeded module): containers,
+movements, samples, shipments, destruction, exceptions, evidence, mass balance,
+chain of custody, reports and the admin screens. Each gets repointed as its phase
+lands — Phase 3 takes containers and movements next.
+
+The recovery register renders an empty state until a recovery exists, because the
+Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
+
 ## Not yet built
 
-1. **Recovery UI wiring** — the screens still read `src/lib/data.ts` (the seeded
-   in-memory module), not the database. The services and their tests are done; the pages
-   need repointing at real queries and server actions.
-2. **Phases 3–8** as above.
+1. **Phases 3–8** as above.
 3. **Real exports** — the `DataTable` CSV export works; the report and
    verification-package buttons on `/dashboard/reports` are not wired.
 4. **QR generation and scanning**; offline capture queue.

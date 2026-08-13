@@ -21,12 +21,20 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { Permission } from "@/lib/auth/permissions";
+
 export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
   /** Key into the live counts map, for the trailing badge. */
   badge?: "exceptions" | "review" | "samples";
+  /**
+   * Hides the item from roles that cannot use it. This is presentation only —
+   * the routes and actions enforce access regardless of what the nav shows
+   * (plan §18).
+   */
+  permission?: Permission;
 };
 
 export type NavGroup = { label: string | null; items: NavItem[] };
@@ -70,9 +78,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard/projects", label: "Projects", icon: FolderKanban },
       { href: "/dashboard/locations", label: "Locations", icon: MapPin },
       { href: "/dashboard/organisations", label: "Organisations", icon: Building2 },
-      { href: "/dashboard/users", label: "Users", icon: Users },
-      { href: "/dashboard/configuration", label: "Configuration", icon: Settings },
-      { href: "/dashboard/audit", label: "Audit Log", icon: History },
+      { href: "/dashboard/users", label: "Users", icon: Users, permission: "user.manage" },
+      { href: "/dashboard/configuration", label: "Configuration", icon: Settings, permission: "project.configure" },
+      { href: "/dashboard/audit", label: "Audit Log", icon: History, permission: "audit.read" },
     ],
   },
 ];

@@ -1,88 +1,84 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { TopBar } from "@/components/dashboard/top-bar";
+import { EmptyState } from "@/components/dashboard/page-shell";
 import type { SearchEntry } from "@/components/dashboard/global-search";
-import {
-  CONTAINERS,
-  DESTRUCTIONS,
-  OPEN_EXCEPTIONS,
-  RECOVERIES,
-  SAMPLES,
-  SHIPMENTS,
-  containerBalance,
-  siteName,
-  technicianName,
-} from "@/lib/data";
-import { formatKg } from "@/lib/format";
+import { getDashboardContext } from "@/server/context";
+import { countRecoveriesNeedingReview } from "@/server/queries/recoveries";
+import { buildSearchIndex } from "@/server/queries/search";
+import { getOpenExceptions } from "@/server/queries/exceptions";
 
-/** Flattened search index across every operational entity (spec §25). */
-function buildSearchIndex(): SearchEntry[] {
-  return [
-    ...CONTAINERS.map((c) => ({
-      id: c.id,
-      label: c.code,
-      kind: "Containers",
-      detail: `${c.containerType} · ${formatKg(containerBalance(c.id))} kg`,
-      href: `/dashboard/containers/${c.code}`,
-    })),
-    ...RECOVERIES.slice(0, 40).map((r) => ({
-      id: r.id,
-      label: r.reference,
-      kind: "Recoveries",
-      detail: `${r.refrigerant} · ${technicianName(r.technicianId)} · ${siteName(r.collectionPointId)}`,
-      href: `/dashboard/recoveries/${r.reference}`,
-    })),
-    ...SAMPLES.map((s) => ({
-      id: s.id,
-      label: s.reference,
-      kind: "Samples",
-      detail: `${s.status} · ${s.method}`,
-      href: `/dashboard/samples/${s.reference}`,
-    })),
-    ...SHIPMENTS.map((s) => ({
-      id: s.id,
-      label: s.reference,
-      kind: "Shipments",
-      detail: `${s.status} · ${s.transporter}`,
-      href: `/dashboard/shipments/${s.reference}`,
-    })),
-    ...DESTRUCTIONS.map((d) => ({
-      id: d.id,
-      label: d.reference,
-      kind: "Destruction",
-      detail: `${d.batchReference} · ${d.status}`,
-      href: `/dashboard/destruction/${d.reference}`,
-    })),
-  ];
-}
+export default async function DashboardLayout({
+  children,
+}: LayoutProps<"/dashboard">) {
+  const context = await getDashboardContext();
 
-export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  // Middleware already redirected anonymous visitors; this covers a session that
+  // expired between the edge check and here.
+  if (!context) redirect("/sign-in?next=/dashboard");
+
+  /* A real state, not an error: an account exists before an administrator grants it
+     a project role. Saying so beats an empty dashboard that looks broken. */
+  if (!context.activeProject) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center px-6">
+        <div className="w-full max-w-md">
+          <EmptyState
+            title="No project access yet"
+            detail={`${context.user.email} is signed in, but an administrator has not granted access to a project. Once they do, your work will appear here.`}
+            action={
+              <Link
+                href="/"
+                className="text-[13px] font-medium underline-offset-4 hover:underline"
+              >
+                Back to the site
+              </Link>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const projectId = context.activeProject.id;
+
+  const [reviewCount, exceptions, searchEntries] = await Promise.all([
+    countRecoveriesNeedingReview(projectId),
+    getOpenExceptions(projectId),
+    buildSearchIndex(projectId),
+  ]);
+
   const counts = {
-    exceptions: OPEN_EXCEPTIONS.length,
-    review: RECOVERIES.filter((r) => r.status === "Under Review").length,
-    samples: SAMPLES.filter((s) => s.status !== "Analysed").length,
+    exceptions: exceptions.length,
+    review: reviewCount,
+    samples: 0,
   };
 
-  const notifications = OPEN_EXCEPTIONS.filter((e) => e.severity === "High").map(
-    (e) => ({
+  const notifications = exceptions
+    .filter((e) => e.severity === "material" || e.severity === "blocking")
+    .map((e) => ({
       id: e.id,
-      title: e.entityLabel,
+      title: e.affectedEntityLabel ?? e.exceptionType,
       detail: e.exceptionType,
-      href: `/dashboard/exceptions/${e.reference}`,
-    }),
-  );
+      href: `/dashboard/exceptions/${e.exceptionReference}`,
+    }));
 
   return (
     <SidebarProvider>
-      <AppSidebar counts={counts} />
+      <AppSidebar counts={counts} context={context} />
       {/*
-        No `overflow-x-hidden` here: an overflow container establishes a new
-        scroll context, which silently stops the sticky top bar from pinning to
-        the viewport. Horizontal overflow is handled where it actually occurs —
-        inside each table's own scroller.
+        No `overflow-x-hidden` here: an overflow container establishes a new scroll
+        context, which silently stops the sticky top bar from pinning to the
+        viewport. Horizontal overflow is handled inside each table's own scroller.
       */}
       <SidebarInset className="min-w-0">
-        <TopBar searchEntries={buildSearchIndex()} notifications={notifications} />
+        <TopBar
+          searchEntries={searchEntries as SearchEntry[]}
+          notifications={notifications}
+          context={context}
+        />
         <div className="min-w-0 flex-1">{children}</div>
       </SidebarInset>
     </SidebarProvider>

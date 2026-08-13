@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { signIn } from "@/lib/auth/client";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,7 +25,9 @@ type Values = z.infer<typeof schema>;
 
 export function SignInForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [visible, setVisible] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const {
     register,
@@ -38,11 +41,24 @@ export function SignInForm() {
   });
 
   async function onSubmit(values: Values) {
-    // UI-only build: no auth backend is wired yet, so this stands in for the
-    // real session exchange. Swap for the auth provider call in Phase 1.
-    await new Promise((r) => setTimeout(r, 700));
+    setFormError(null);
+
+    const { error } = await signIn.email({
+      email: values.email,
+      password: values.password,
+      rememberMe: values.remember,
+    });
+
+    if (error) {
+      /* Deliberately generic: distinguishing "no such account" from "wrong
+         password" tells an attacker which emails are registered. */
+      setFormError("That email and password do not match an active account.");
+      return;
+    }
+
     toast.success("Signed in", { description: values.email });
-    router.push("/dashboard");
+    router.push(searchParams.get("next") ?? "/dashboard");
+    router.refresh();
   }
 
   return (
@@ -103,6 +119,15 @@ export function SignInForm() {
         />
         Keep me signed in on this device
       </label>
+
+      {formError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-critical/30 bg-critical-muted px-3 py-2.5 text-[12px] text-critical-foreground dark:text-critical"
+        >
+          {formError}
+        </p>
+      ) : null}
 
       <Button
         type="submit"

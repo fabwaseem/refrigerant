@@ -15,14 +15,20 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GlobalSearch, type SearchEntry } from "./global-search";
 import { StatusBadge } from "@/components/status-badge";
+import type { DashboardContext } from "@/server/context";
+import { formatPeriodRange, humanise } from "@/lib/labels";
 
 export function TopBar({
   searchEntries,
   notifications,
+  context,
 }: {
   searchEntries: SearchEntry[];
   notifications: { id: string; title: string; detail: string; href: string }[];
+  context: DashboardContext;
 }) {
+  const active = context.activeProject;
+  const period = context.currentPeriod;
   // h-16 matches the sidebar header exactly (p-2 + a h-12 brand button), so the
   // two bottom hairlines meet as one continuous rule across the full width.
   return (
@@ -52,10 +58,12 @@ export function TopBar({
         >
           <span className="grid leading-tight">
             <span className="max-w-[9rem] truncate text-[13px] font-medium tracking-tight sm:max-w-none">
-              UAE Refrigerant Recovery Pilot
+              {active?.projectName ?? "No project"}
             </span>
             <span className="hidden text-[11px] text-muted-foreground sm:block">
-              Mar–Aug 2026 · Under Review
+              {period
+                ? `${formatPeriodRange(period.periodStart, period.periodEnd)} · ${humanise(period.status)}`
+                : "No open reporting period"}
             </span>
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
@@ -65,22 +73,28 @@ export function TopBar({
           <DropdownMenuLabel className="font-normal text-muted-foreground">
             Projects
           </DropdownMenuLabel>
-          <DropdownMenuItem className="gap-3">
-            <Check className="size-4 text-success" strokeWidth={1.5} />
-            <span className="grid flex-1 leading-tight">
-              <span className="text-[13px]">UAE Refrigerant Recovery Pilot</span>
-              <span className="text-[11px] text-muted-foreground">UAE-RFG-001</span>
-            </span>
-            <StatusBadge status="Active" dot={false} />
-          </DropdownMenuItem>
-          <DropdownMenuItem className="gap-3" disabled>
-            <span className="size-4" />
-            <span className="grid flex-1 leading-tight">
-              <span className="text-[13px]">KSA Cold Chain Recovery</span>
-              <span className="text-[11px] text-muted-foreground">SAU-RFG-002</span>
-            </span>
-            <StatusBadge status="Draft" dot={false} />
-          </DropdownMenuItem>
+          {context.projects.length === 0 ? (
+            <p className="px-2 py-6 text-center text-[12px] text-muted-foreground">
+              No projects assigned to this account.
+            </p>
+          ) : (
+            context.projects.map((p) => (
+              <DropdownMenuItem key={p.id} className="gap-3">
+                {p.id === active?.id ? (
+                  <Check className="size-4 text-success" strokeWidth={1.5} />
+                ) : (
+                  <span className="size-4" />
+                )}
+                <span className="grid flex-1 leading-tight">
+                  <span className="text-[13px]">{p.projectName}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {p.projectCode} · {humanise(p.role)}
+                  </span>
+                </span>
+                <StatusBadge status={humanise(p.status)} dot={false} />
+              </DropdownMenuItem>
+            ))
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem render={<Link href="/dashboard/projects" />}>
             Manage projects

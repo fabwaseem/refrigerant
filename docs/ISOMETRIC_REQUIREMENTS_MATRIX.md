@@ -77,17 +77,22 @@ is expensive — append rather than reorder.
 
 ## D. Composition — sampling & laboratory
 
+REQ-52 is **partial**: the laboratory and its accreditation status are recorded and
+surfaced, but "approved for this project" is not enforced — there is no project↔laboratory
+approval list to check against, and inventing one would pre-empt open question 8 below.
+Any active organisation of type `laboratory` can currently be selected.
+
 | ID | Clause | Requirement | Data required | Entity | Mandatory? | Capture | Evidence | Validation | Report | Impl | Tested |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| REQ-50 | §TBC | Sample traceable to the exact container/batch analysed | source_container_id, seal_reference | Sample | Yes | Scan + form | Custody record | FK to container | Lab results | ☐ | ☐ |
-| REQ-51 | §TBC | Sampling method and sampler recorded | sampling_method, sampled_by, sampled_at | Sample | Yes | Form | — | Non-null | Lab results | ☐ | ☐ |
-| REQ-52 | §TBC | Laboratory identified and accreditation recorded | laboratory_id, accreditation_status | LabAnalysis | Yes | Form | Accreditation doc | Lab must be approved for project | Lab results | ☐ | ☐ |
-| REQ-53 | §TBC | Composition recorded per species with concentration | species, concentration_percentage | LabAnalysisComponent | Yes | Form | Lab report | Σ ≈ 100% within tolerance | Lab results | ☐ | ☐ |
-| REQ-54 | §TBC | Effective GWP derived from confirmed composition | effective_gwp | LabAnalysis | Yes | Derived | Lab report | Recomputed server-side, not trusted from input | Lab results | ☐ | ☐ |
-| REQ-55 | §TBC | Eligible mass fraction determined | eligible_hfc_mass | LabAnalysis | Yes | Derived | Lab report | ≤ 100% | Destruction | ☐ | ☐ |
-| REQ-56 | §TBC | Moisture and residue recorded where applicable | moisture_result, residue_result | LabAnalysis | Config | Form | Lab report | Within method limits | Lab results | ☐ | ☐ |
-| REQ-57 | §TBC | Laboratory report attached before result accepted | report_file_id | LabAnalysis | Yes | Upload | Lab report | Required for status = Accepted | Evidence index | ☐ | ☐ |
-| REQ-58 | §TBC | Revised analyses retain prior versions | version history | LabAnalysis | Yes | System | — | Append-only; no in-place edit | Audit | ☐ | ☐ |
+| REQ-50 | §TBC | Sample traceable to the exact container/batch analysed | source_container_id, seal_reference | Sample | Yes | Scan + form | Custody record | FK to container | Lab results | ✅ | ✅ |
+| REQ-51 | §TBC | Sampling method and sampler recorded | sampling_method, sampled_by, sampled_at | Sample | Yes | Form | — | Non-null | Lab results | ✅ | ✅ |
+| REQ-52 | §TBC | Laboratory identified and accreditation recorded | laboratory_id, accreditation_status | LabAnalysis | Yes | Form | Accreditation doc | Lab must be approved for project | Lab results | ◐ | ◐ |
+| REQ-53 | §TBC | Composition recorded per species with concentration | species, concentration_percentage | LabAnalysisComponent | Yes | Form | Lab report | Σ ≈ 100% within tolerance | Lab results | ✅ | ✅ |
+| REQ-54 | §TBC | Effective GWP derived from confirmed composition | effective_gwp | LabAnalysis | Yes | Derived | Lab report | Recomputed server-side, not trusted from input | Lab results | ✅ | ✅ |
+| REQ-55 | §TBC | Eligible mass fraction determined | eligible_hfc_mass | LabAnalysis | Yes | Derived | Lab report | ≤ 100% | Destruction | ✅ | ✅ |
+| REQ-56 | §TBC | Moisture and residue recorded where applicable | moisture_result, residue_result | LabAnalysis | Config | Form | Lab report | Within method limits | Lab results | ✅ | ✅ |
+| REQ-57 | §TBC | Laboratory report attached before result accepted | report_file_id | LabAnalysis | Yes | Upload | Lab report | Required for status = Accepted | Evidence index | ✅ | ✅ |
+| REQ-58 | §TBC | Revised analyses retain prior versions | version history | LabAnalysis | Yes | System | — | Append-only; no in-place edit | Audit | ✅ | ✅ |
 
 ## E. Destruction
 

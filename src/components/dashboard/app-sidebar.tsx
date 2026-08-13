@@ -40,7 +40,9 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b">
+      {/* h-16: p-2 + the h-12 brand button. Must equal the top bar so the two
+          bottom hairlines read as one rule across the full width. */}
+      <SidebarHeader className="h-16 justify-center border-b border-[var(--hairline)]">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -114,7 +116,7 @@ export function AppSidebar({
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="border-t">
+      <SidebarFooter className="border-t border-[var(--hairline)]">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>

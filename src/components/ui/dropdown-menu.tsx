@@ -53,7 +53,36 @@ function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
   return <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />
 }
 
+/**
+ * A standalone section heading inside a menu.
+ *
+ * Deliberately a plain element rather than Base UI's `Menu.GroupLabel` —
+ * that part reads `MenuGroupContext` and throws unless it is wrapped in a
+ * `<Menu.Group>`. Use `DropdownMenuGroupLabel` inside a `DropdownMenuGroup`
+ * when the label genuinely names a group and should be announced as such.
+ */
 function DropdownMenuLabel({
+  className,
+  inset,
+  ...props
+}: React.ComponentProps<"div"> & {
+  inset?: boolean
+}) {
+  return (
+    <div
+      data-slot="dropdown-menu-label"
+      data-inset={inset}
+      className={cn(
+        "px-2 py-1.5 font-mono text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase data-inset:pl-7",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Accessible group label — only valid inside a `DropdownMenuGroup`. */
+function DropdownMenuGroupLabel({
   className,
   inset,
   ...props
@@ -62,10 +91,10 @@ function DropdownMenuLabel({
 }) {
   return (
     <MenuPrimitive.GroupLabel
-      data-slot="dropdown-menu-label"
+      data-slot="dropdown-menu-group-label"
       data-inset={inset}
       className={cn(
-        "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
+        "px-2 py-1.5 font-mono text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase data-inset:pl-7",
         className
       )}
       {...props}
@@ -256,6 +285,7 @@ export {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuGroupLabel,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,

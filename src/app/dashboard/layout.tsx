@@ -75,7 +75,13 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
   return (
     <SidebarProvider>
       <AppSidebar counts={counts} />
-      <SidebarInset className="min-w-0 overflow-x-hidden">
+      {/*
+        No `overflow-x-hidden` here: an overflow container establishes a new
+        scroll context, which silently stops the sticky top bar from pinning to
+        the viewport. Horizontal overflow is handled where it actually occurs —
+        inside each table's own scroller.
+      */}
+      <SidebarInset className="min-w-0">
         <TopBar searchEntries={buildSearchIndex()} notifications={notifications} />
         <div className="min-w-0 flex-1">{children}</div>
       </SidebarInset>

@@ -23,10 +23,21 @@ export function TopBar({
   searchEntries: SearchEntry[];
   notifications: { id: string; title: string; detail: string; href: string }[];
 }) {
+  // h-16 matches the sidebar header exactly (p-2 + a h-12 brand button), so the
+  // two bottom hairlines meet as one continuous rule across the full width.
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/85 px-3 backdrop-blur-xl sm:px-4">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="hidden h-5 sm:block" />
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-[var(--hairline)] bg-background/80 px-3 backdrop-blur-xl sm:px-4">
+      <SidebarTrigger className="-ml-0.5 shrink-0" />
+
+      {/*
+        Full-bleed column rule. The header is `items-center`, which stops a
+        `h-full` child from filling it — `self-stretch` is what actually spans
+        the full 64px, floor to ceiling.
+      */}
+      <Separator
+        orientation="vertical"
+        className="mx-2 hidden w-px shrink-0 self-stretch bg-[var(--hairline)] sm:block"
+      />
 
       {/* Project selector — always visible, because every operational record
           belongs to a project (UI/UX Spec §3.1). */}

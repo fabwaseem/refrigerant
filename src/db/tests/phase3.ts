@@ -24,6 +24,12 @@ import {
   traceBackward,
   traceForward,
 } from "@/server/lineage";
+import {
+  containerLineageGraph,
+  getContainerByCode,
+  listContainers,
+} from "@/server/queries/containers";
+import { getMovementByReference, listMovements } from "@/server/queries/movements";
 import { formatDecimal, parseDecimal } from "@/lib/decimal";
 
 /**
@@ -765,6 +771,88 @@ async function main() {
       10,
       "the transfer happened after the as-of date",
     );
+  });
+
+  /* ================= Screen read models ================= */
+  section("Read models behind the container & movement screens");
+
+  await test("the container list derives every balance from the ledger", async () => {
+    const rows = await listContainers(proj.id);
+    const byCode = new Map(rows.map((r) => [r.code, r]));
+
+    for (const c of [c2, c3, t1]) {
+      const row = byCode.get(c.containerCode);
+      assert.ok(row, `${c.containerCode} missing from the list`);
+      assert.equal(
+        row.balance,
+        Number(await balance(c.id)),
+        `${c.containerCode}: list balance disagrees with container_balance()`,
+      );
+    }
+
+    /* The consolidation tank holds two gases; the label must say so rather than
+       naming one of them and quietly dropping the other. */
+    assert.equal(byCode.get(t1.containerCode)?.contents, "Mixed");
+    assert.equal(byCode.get(c2.containerCode)?.contents, "—", "an emptied cylinder holds nothing");
+  });
+
+  await test("the ledger view's running total lands on the derived balance", async () => {
+    const detail = await getContainerByCode(proj.id, t1.containerCode);
+    assert.ok(detail, "tank not found by code");
+    assert.ok(detail.ledger.length >= 2, "expected both consolidation lines");
+    assert.equal(
+      detail.ledger.at(-1)?.balance,
+      detail.balance,
+      "the running total shown on screen must reach container_balance()",
+    );
+    assert.equal(detail.balance, Number(await balance(t1.id)));
+  });
+
+  await test("the movement list shows one row per event, not per line", async () => {
+    const rows = await listMovements(proj.id);
+    const consolidation = rows.find(
+      (r) => r.sources.includes(c2.containerCode) && r.sources.includes(c3.containerCode),
+    );
+    assert.ok(consolidation, "the two-cylinder consolidation is missing");
+    assert.equal(consolidation.eventType, "consolidation");
+    assert.equal(consolidation.quantity, 20, "both lines must be summed into one row");
+    assert.equal(consolidation.destination, t1.containerCode);
+    assert.equal(
+      rows.filter((r) => r.reference === consolidation.reference).length,
+      1,
+      "a two-line event must not appear twice",
+    );
+  });
+
+  await test("a movement detail balances inputs against outputs plus loss", async () => {
+    const rows = await listMovements(proj.id);
+    for (const row of rows) {
+      const detail = await getMovementByReference(proj.id, row.reference);
+      assert.ok(detail, `${row.reference} not found by reference`);
+
+      const received = detail.lines.reduce((a, l) => a + Number(l.quantity), 0);
+      const lost = detail.lines.reduce((a, l) => a + Number(l.lossQuantity), 0);
+      assert.equal(
+        Math.round((received + lost) * 1000),
+        Math.round((row.quantity + row.loss) * 1000),
+        `${row.reference}: the detail page and the list disagree`,
+      );
+    }
+  });
+
+  await test("the lineage graph draws an edge for every contributing recovery", async () => {
+    const graph = await containerLineageGraph(proj.id, t1.id);
+    const recoveries = graph.nodes.filter((n) => n.kind === "recovery");
+    assert.equal(recoveries.length, 2, "both recovery events must appear as nodes");
+
+    /* An edge with no node at either end renders as nothing at all, which is worse
+       than an error: the graph silently under-reports the chain of custody. */
+    const ids = new Set(graph.nodes.map((n) => n.id));
+    for (const edge of graph.edges) {
+      assert.ok(ids.has(edge.source), `edge source ${edge.source} has no node`);
+      assert.ok(ids.has(edge.target), `edge target ${edge.target} has no node`);
+    }
+    assert.ok(graph.edges.length >= 4, "two recoveries plus two transfers into the tank");
   });
 
   /* ================= Exit criteria ================= */

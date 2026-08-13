@@ -15,24 +15,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatusBadge, SeverityBadge } from "@/components/status-badge";
 import { Quantity } from "@/components/quantity";
 import { LineageGraph } from "@/components/dashboard/lineage-graph";
-import { EvidenceList } from "@/components/dashboard/evidence-list";
+import { EvidenceList, fromEvidenceRow } from "@/components/dashboard/evidence-list";
+import { requireDashboardContext } from "@/server/context";
 import {
-  AUDIT_EVENTS,
-  CONTAINERS,
-  EXCEPTIONS,
-  containerBalance,
-  containerComposition,
-  containerLedger,
-  evidenceFor,
-  gwpFor,
-  lineageFor,
-} from "@/lib/data";
+  containerLineageGraph,
+  getContainerByCode,
+} from "@/server/queries/containers";
+import { humanise } from "@/lib/labels";
 import { formatDate, formatDateTime, formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-export async function generateStaticParams() {
-  return CONTAINERS.map((c) => ({ code: c.code }));
-}
 
 export async function generateMetadata({
   params,
@@ -45,62 +36,44 @@ export default async function ContainerDetailPage({
   params,
 }: PageProps<"/dashboard/containers/[code]">) {
   const { code } = await params;
-  const container = CONTAINERS.find((c) => c.code === code);
+  const { activeProject } = await requireDashboardContext();
+
+  const container = await getContainerByCode(activeProject.id, code);
   if (!container) notFound();
 
-  const balance = containerBalance(container.id);
-  const ledger = containerLedger(container.id);
-  const composition = containerComposition(container.id);
-  const { nodes, edges } = lineageFor(container.id);
-  const evidence = evidenceFor(container.code);
-  const exceptions = EXCEPTIONS.filter((e) => e.entityId === container.code);
-  const audit = AUDIT_EVENTS.filter((e) => e.entityId === container.code);
+  const lineage = await containerLineageGraph(activeProject.id, container.id);
 
-  const grossWeight = balance > 0 ? balance + container.tareWeight : container.tareWeight;
-  const fillPercent = Math.min((balance / container.capacity) * 100, 100);
+  const balance = container.balance;
+  const tare = Number(container.tareWeight);
+  const capacity = Number(container.maximumCapacity);
 
-  // Effective GWP of the current mixture, weighted by apportioned mass.
-  const compositionTotal = composition.reduce((a, c) => a + c.quantity, 0);
-  const effectiveGwp =
-    compositionTotal > 0
-      ? Math.round(
-          composition.reduce((a, c) => a + gwpFor(c.code) * c.quantity, 0) /
-            compositionTotal,
-        )
-      : 0;
-
-  // Running balance, so the reader can follow the arithmetic line by line.
-  const ledgerWithBalance = ledger.reduce<((typeof ledger)[number] & { balance: number })[]>(
-    (acc, line) => {
-      const previous = acc.length > 0 ? acc[acc.length - 1].balance : 0;
-      const delta = line.direction === "in" ? line.quantity : -line.quantity;
-      acc.push({ ...line, balance: Math.round((previous + delta) * 10) / 10 });
-      return acc;
-    },
-    [],
-  );
+  const openExceptions = container.exceptions.filter((e) => e.status !== "resolved");
+  const grossWeight = balance > 0 ? balance + tare : tare;
+  const fillPercent = capacity > 0 ? Math.min((balance / capacity) * 100, 100) : 0;
+  const lastWeighing = container.weighings[0] ?? null;
 
   return (
     <Page>
       <PageHeader
         backHref="/dashboard/containers"
         backLabel="Containers"
-        title={container.code}
+        title={container.containerCode}
         status={
           <StatusBadge
             status={
-              exceptions.some((e) => e.status !== "Resolved")
+              openExceptions.length > 0
                 ? "Exception"
                 : balance <= 0
                   ? "Empty"
-                  : container.status
+                  : humanise(container.status)
             }
           />
         }
         meta={
           <>
-            {container.containerType} · Serial {container.serial} ·{" "}
-            {container.location !== "—" ? container.location : "Field"}
+            {humanise(container.containerType)}
+            {container.serialNumber ? ` · Serial ${container.serialNumber}` : ""} ·{" "}
+            {container.location ?? container.holder ?? "Field"}
           </>
         }
         actions={
@@ -134,8 +107,8 @@ export default async function ContainerDetailPage({
             </span>
           </p>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Derived from {ledger.length} ledger{" "}
-            {ledger.length === 1 ? "entry" : "entries"}
+            Derived from {container.ledger.length} ledger{" "}
+            {container.ledger.length === 1 ? "entry" : "entries"}
           </p>
         </div>
 
@@ -144,7 +117,7 @@ export default async function ContainerDetailPage({
             Capacity
           </p>
           <p className="mt-2 font-mono text-[26px] leading-none tracking-tight tabular-nums">
-            {container.capacity}
+            {formatKg(capacity)}
             <span className="ml-1.5 text-[13px] font-normal text-muted-foreground">
               kg
             </span>
@@ -171,7 +144,7 @@ export default async function ContainerDetailPage({
             </span>
           </p>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Tare {formatKg(container.tareWeight)} kg
+            Tare {formatKg(tare)} kg
           </p>
         </div>
 
@@ -180,7 +153,7 @@ export default async function ContainerDetailPage({
             Effective GWP
           </p>
           <p className="mt-2 font-mono text-[26px] leading-none tracking-tight tabular-nums">
-            {effectiveGwp || "—"}
+            {container.effectiveGwp || "—"}
           </p>
           <p className="mt-2 text-[11px] text-muted-foreground">
             {container.labConfirmed ? "Lab confirmed" : "Source-declared"}
@@ -188,36 +161,34 @@ export default async function ContainerDetailPage({
         </div>
       </div>
 
-      {exceptions.filter((e) => e.status !== "Resolved").length > 0 ? (
+      {openExceptions.length > 0 ? (
         <div className="mb-4 space-y-2">
-          {exceptions
-            .filter((e) => e.status !== "Resolved")
-            .map((exception) => (
-              <Link
-                key={exception.id}
-                href={`/dashboard/exceptions/${exception.reference}`}
-                className="flex items-start gap-3 rounded-xl border border-critical/30 bg-critical-muted px-4 py-3 transition-colors hover:bg-critical-muted/70"
-              >
-                <TriangleAlert
-                  className="mt-0.5 size-4 shrink-0 text-critical"
-                  strokeWidth={1.5}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-[13px] font-medium">
-                      {exception.exceptionType}
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {exception.reference}
-                    </span>
-                    <SeverityBadge severity={exception.severity} />
+          {openExceptions.map((exception) => (
+            <Link
+              key={exception.id}
+              href={`/dashboard/exceptions/${exception.exceptionReference}`}
+              className="flex items-start gap-3 rounded-xl border border-critical/30 bg-critical-muted px-4 py-3 transition-colors hover:bg-critical-muted/70"
+            >
+              <TriangleAlert
+                className="mt-0.5 size-4 shrink-0 text-critical"
+                strokeWidth={1.5}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-[13px] font-medium">
+                    {exception.exceptionType}
                   </span>
-                  <span className="mt-0.5 block text-[12px] text-muted-foreground">
-                    {exception.description}
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {exception.exceptionReference}
                   </span>
+                  <SeverityBadge severity={humanise(exception.severity)} />
                 </span>
-              </Link>
-            ))}
+                <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                  {exception.description}
+                </span>
+              </span>
+            </Link>
+          ))}
         </div>
       ) : null}
 
@@ -238,25 +209,29 @@ export default async function ContainerDetailPage({
             <Panel title="Container" bodyClassName="p-5">
               <FieldGrid columns={2}>
                 <Field label="Container code" mono>
-                  {container.code}
+                  {container.containerCode}
                 </Field>
                 <Field label="Serial" mono>
-                  {container.serial}
+                  {container.serialNumber ?? "—"}
                 </Field>
-                <Field label="Type">{container.containerType}</Field>
+                <Field label="Type">{humanise(container.containerType)}</Field>
                 <Field label="Tare weight" mono>
-                  <Quantity value={container.tareWeight} precise />
+                  <Quantity value={tare} precise />
                 </Field>
                 <Field label="Maximum capacity" mono>
-                  <Quantity value={container.capacity} />
+                  <Quantity value={capacity} />
                 </Field>
-                <Field label="Commissioned">{formatDate(container.commissioned)}</Field>
+                <Field label="Commissioned">
+                  {container.commissioningDate
+                    ? formatDate(container.commissioningDate)
+                    : "—"}
+                </Field>
                 <Field label="Current holder">
-                  {container.holder !== "—" ? container.holder : "In field"}
+                  {container.holder ?? "In field"}
                 </Field>
                 <Field label="Last weighed">
-                  {container.lastWeighed
-                    ? formatDateTime(container.lastWeighed)
+                  {lastWeighing
+                    ? formatDateTime(lastWeighing.measuredAt.toISOString())
                     : "Not yet weighed"}
                 </Field>
               </FieldGrid>
@@ -273,7 +248,7 @@ export default async function ContainerDetailPage({
                     users.
                   </p>
                   <p className="mt-3 rounded-lg border bg-muted px-3 py-2 font-mono text-[11px] break-all text-muted-foreground">
-                    app.cryolith.io/c/{container.id}
+                    app.cryolith.io/c/{container.qrToken}
                   </p>
                   <p className="mt-2 text-[11px] text-muted-foreground">
                     The payload carries an opaque identifier only — no quantity or
@@ -288,7 +263,7 @@ export default async function ContainerDetailPage({
         {/* Contents */}
         <TabsContent value="contents">
           <Panel title="Estimated composition" bodyClassName="p-5">
-            {composition.length === 0 ? (
+            {container.composition.length === 0 ? (
               <EmptyState
                 title="Container is empty"
                 detail="No material is currently held in this container."
@@ -306,15 +281,16 @@ export default async function ContainerDetailPage({
                 )}
 
                 <ul className="space-y-3">
-                  {composition.map((component) => {
-                    const share = (component.quantity / compositionTotal) * 100;
+                  {container.composition.map((component) => {
+                    const share =
+                      (component.quantity / container.compositionTotal) * 100;
                     return (
                       <li key={component.code}>
                         <div className="flex items-baseline justify-between gap-4">
                           <span className="font-mono text-[13px]">
                             {component.code}
                             <span className="ml-2 text-[11px] text-muted-foreground">
-                              GWP {gwpFor(component.code)}
+                              GWP {component.gwp}
                             </span>
                           </span>
                           <span className="flex items-baseline gap-3">
@@ -339,8 +315,9 @@ export default async function ContainerDetailPage({
                 </ul>
 
                 <p className="mt-5 border-t pt-4 text-[11px] text-muted-foreground">
-                  Composition is apportioned from the contributing recovery events
-                  along the lineage graph. It is superseded by laboratory analysis
+                  Composition is apportioned by mass fraction from the contributing
+                  recovery events along the lineage graph. It is an assumption about
+                  mixing, not a measurement, and is superseded by laboratory analysis
                   once a sample from this container is accepted.
                 </p>
               </>
@@ -351,7 +328,7 @@ export default async function ContainerDetailPage({
         {/* Movements — the ledger itself */}
         <TabsContent value="movements">
           <Panel title="Container ledger" bodyClassName="p-0">
-            {ledgerWithBalance.length === 0 ? (
+            {container.ledger.length === 0 ? (
               <div className="p-4">
                 <EmptyState
                   title="No ledger entries"
@@ -379,15 +356,18 @@ export default async function ContainerDetailPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {ledgerWithBalance.map((line) => (
+                    {container.ledger.map((line) => (
                       <tr key={line.id} className="border-b last:border-b-0">
                         <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">
                           {formatDate(line.occurredAt)}
                         </td>
                         <td className="px-4 py-2.5">
-                          <span className="block">{line.label}</span>
+                          <span className="block">{humanise(line.eventType)}</span>
                           <span className="block text-[11px] text-muted-foreground">
-                            {line.meta}
+                            {line.counterparty}
+                            {line.loss > 0
+                              ? ` · ${formatKg(line.loss)} kg loss`
+                              : ""}
                           </span>
                         </td>
                         <td className="px-4 py-2.5 font-mono text-[12px]">
@@ -413,7 +393,7 @@ export default async function ContainerDetailPage({
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-[12px] tabular-nums">
                           {line.direction === "out" ? (
-                            <span>−{formatKg(line.quantity)}</span>
+                            <span>−{formatKg(line.quantity + line.loss)}</span>
                           ) : (
                             <span className="text-muted-foreground/40">—</span>
                           )}
@@ -453,18 +433,22 @@ export default async function ContainerDetailPage({
             bodyClassName="p-4"
             action={
               <span className="text-[12px] text-muted-foreground">
-                {nodes.filter((n) => n.kind === "recovery").length} contributing
-                recoveries
+                {lineage.nodes.filter((n) => n.kind === "recovery").length}{" "}
+                contributing recoveries
               </span>
             }
           >
-            {nodes.length <= 1 ? (
+            {lineage.nodes.length <= 1 ? (
               <EmptyState
                 title="No lineage to display"
                 detail="Nothing has been recovered into or transferred through this container yet."
               />
             ) : (
-              <LineageGraph nodes={nodes} edges={edges} focusId={container.id} />
+              <LineageGraph
+                nodes={lineage.nodes}
+                edges={lineage.edges}
+                focusId={container.id}
+              />
             )}
           </Panel>
         </TabsContent>
@@ -472,14 +456,14 @@ export default async function ContainerDetailPage({
         {/* Evidence */}
         <TabsContent value="evidence">
           <Panel title="Attached evidence" bodyClassName="p-4">
-            <EvidenceList items={evidence} />
+            <EvidenceList items={container.evidence.map(fromEvidenceRow)} />
           </Panel>
         </TabsContent>
 
         {/* Audit */}
         <TabsContent value="audit">
           <Panel title="Audit trail" bodyClassName="p-0">
-            {audit.length === 0 ? (
+            {container.audit.length === 0 ? (
               <div className="p-4">
                 <EmptyState
                   title="No audit events"
@@ -488,13 +472,15 @@ export default async function ContainerDetailPage({
               </div>
             ) : (
               <ul className="divide-y">
-                {audit.map((event) => (
+                {container.audit.map((event) => (
                   <li key={event.id} className="px-4 py-3">
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <span className="font-mono text-[11px] text-muted-foreground">
-                        {formatDateTime(event.occurredAt)}
+                        {formatDateTime(event.occurredAt.toISOString())}
                       </span>
-                      <span className="text-[13px] font-medium">{event.actor}</span>
+                      <span className="text-[13px] font-medium">
+                        {event.actorLabel}
+                      </span>
                       <span className="font-mono text-[12px] text-muted-foreground">
                         {event.action}
                       </span>

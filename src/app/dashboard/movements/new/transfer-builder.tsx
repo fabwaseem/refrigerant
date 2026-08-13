@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { postTransferAction } from "../actions";
 import { formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +30,19 @@ export type ContainerOption = {
 
 type SourceLine = { containerId: string; amount: string };
 
-type Resolution = "correct" | "loss" | "exception" | null;
+/**
+ * The two ways an over-tolerance difference may be accounted for. Correcting the
+ * weights is the third option the operator has, but it is not a posting outcome —
+ * it means editing the numbers above and trying again, so it is not modelled here.
+ */
+type Resolution = "record_loss" | "raise_exception" | null;
 
 export function TransferBuilder({
+  projectId,
   containers,
   transferTolerance,
 }: {
+  projectId: string;
   containers: ContainerOption[];
   transferTolerance: number;
 }) {
@@ -44,7 +52,7 @@ export function TransferBuilder({
   ]);
   const [destinationId, setDestinationId] = useState("");
   const [destinationReceived, setDestinationReceived] = useState("");
-  const [recordedLoss, setRecordedLoss] = useState("");
+  const [lossReason, setLossReason] = useState("");
   const [resolution, setResolution] = useState<Resolution>(null);
   const [posting, setPosting] = useState(false);
 
@@ -57,8 +65,10 @@ export function TransferBuilder({
 
   const sourceTotal = sources.reduce((a, s) => a + (parseFloat(s.amount) || 0), 0);
   const received = parseFloat(destinationReceived) || 0;
-  const loss = parseFloat(recordedLoss) || 0;
-  const variance = round1(sourceTotal - received - loss);
+  /* There is no separate "recorded loss" field: the gap between what the sources
+     released and what the destination scale read IS the loss. Asking for it twice
+     would let the two disagree, and then neither number means anything. */
+  const variance = round1(sourceTotal - received);
   const withinTolerance = Math.abs(variance) <= transferTolerance;
 
   /* ---------------- Validation (mirrors the server rules, plan §8.6) -------- */
@@ -92,6 +102,14 @@ export function TransferBuilder({
     }
   }
 
+  /* Mass cannot be created. The server refuses this too; catching it here saves a
+     round trip and says so next to the field that is wrong. */
+  if (received > 0 && sourceTotal > 0 && received > round1(sourceTotal)) {
+    errors.push(
+      `The destination cannot receive ${formatKg(received)} kg when only ${formatKg(sourceTotal)} kg left the sources.`,
+    );
+  }
+
   const hasSources = usedSources.length > 0 && sourceTotal > 0;
   const complete = hasSources && !!destinationId && received > 0;
   const needsResolution = complete && !withinTolerance;
@@ -100,13 +118,32 @@ export function TransferBuilder({
 
   async function post() {
     setPosting(true);
-    // UI-only build: the real implementation posts the event, its movement
-    // lines, the balance recalculation and the audit record in one transaction.
-    await new Promise((r) => setTimeout(r, 900));
-    toast.success("Transfer recorded", {
-      description: "Inventory, lineage and audit trail updated.",
+
+    const result = await postTransferAction({
+      projectId,
+      sources: usedSources.map((s) => ({
+        containerId: s.containerId,
+        quantity: s.amount,
+      })),
+      destinationContainerId: destinationId,
+      receivedQuantity: destinationReceived,
+      resolution: withinTolerance ? null : resolution,
+      lossReason: lossReason.trim() || undefined,
+    });
+
+    if (!result.ok) {
+      setPosting(false);
+      toast.error("Transfer not posted", { description: result.error });
+      return;
+    }
+
+    toast.success(`Transfer ${result.reference} posted`, {
+      description: result.exceptionReference
+        ? `${formatKg(Number(result.variance))} kg unaccounted — exception ${result.exceptionReference} raised for investigation.`
+        : "Inventory, lineage and audit trail updated.",
     });
     router.push("/dashboard/movements");
+    router.refresh();
   }
 
   return (
@@ -290,26 +327,26 @@ export function TransferBuilder({
                     kg
                   </span>
                 </div>
+                <p className="text-[11px] text-muted-foreground">
+                  What the destination scale read. Anything the sources released and
+                  this did not receive is recorded as loss.
+                </p>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="loss" className="text-[12px]">
-                  Recorded handling loss
-                </Label>
-                <div className="relative">
+              {variance > 0 ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="loss-reason" className="text-[12px]">
+                    Reason for the {formatKg(variance)} kg difference
+                  </Label>
                   <Input
-                    id="loss"
-                    inputMode="decimal"
-                    placeholder="0.0"
-                    value={recordedLoss}
-                    onChange={(e) => setRecordedLoss(e.target.value)}
-                    className="h-9 pr-8 text-right font-mono text-[13px] tabular-nums"
+                    id="loss-reason"
+                    placeholder="e.g. hose purge on disconnect"
+                    value={lossReason}
+                    onChange={(e) => setLossReason(e.target.value)}
+                    className="h-9 text-[13px]"
                   />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] text-muted-foreground">
-                    kg
-                  </span>
                 </div>
-              </div>
+              ) : null}
             </div>
 
             {sourceTotal > 0 && !destinationReceived ? (
@@ -330,9 +367,13 @@ export function TransferBuilder({
         <div className="sticky top-20 flex flex-col gap-4">
           <Panel title="Summary" bodyClassName="p-5">
             <dl className="space-y-2.5">
-              <Row label="Source total" value={sourceTotal} />
-              <Row label="Destination" value={received} />
-              <Row label="Recorded loss" value={loss} warn={loss > 0} />
+              <Row label="Released by sources" value={sourceTotal} />
+              <Row label="Received at destination" value={received} />
+              <Row
+                label="Recorded as loss"
+                value={Math.max(variance, 0)}
+                warn={variance > 0}
+              />
             </dl>
 
             <div
@@ -368,15 +409,14 @@ export function TransferBuilder({
             {needsResolution ? (
               <div className="mt-4 rounded-lg border border-critical/30 bg-critical-muted p-3">
                 <p className="text-[12px] leading-relaxed text-critical-foreground dark:text-critical">
-                  This exceeds the project tolerance of {transferTolerance} kg. You
-                  must choose how to account for it before posting.
+                  This exceeds the project tolerance of {transferTolerance} kg.
+                  Correct the weights above, or say how it should be accounted for.
                 </p>
                 <div className="mt-3 space-y-1.5">
                   {(
                     [
-                      ["correct", "Correct the recorded weights"],
-                      ["loss", "Record it as an approved loss"],
-                      ["exception", "Raise an exception for investigation"],
+                      ["record_loss", "Record it as an approved loss"],
+                      ["raise_exception", "Raise an exception for investigation"],
                     ] as const
                   ).map(([value, label]) => (
                     <label

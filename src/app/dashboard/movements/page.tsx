@@ -2,46 +2,55 @@ import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { Page, PageHeader, LinkButton } from "@/components/dashboard/page-shell";
 import { MovementsTable, type MovementRow } from "./movements-table";
-import { MOVEMENTS, TOTAL_RECORDED_LOSS, containerById } from "@/lib/data";
+import { requireDashboardContext } from "@/server/context";
+import { listMovements, totalRecordedLoss } from "@/server/queries/movements";
+import { roleHasPermission } from "@/lib/auth/permissions";
+import { humanise } from "@/lib/labels";
 import { formatKg } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Movements" };
 
-export default function MovementsPage() {
-  const rows: MovementRow[] = [...MOVEMENTS]
-    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
-    .map((m) => ({
-      reference: m.reference,
-      movementType: m.movementType,
-      date: m.occurredAt,
-      sources: m.sources
-        .map((s) => containerById.get(s.containerId)?.code ?? "—")
-        .join(", "),
-      destination:
-        m.destinations
-          .map((d) => containerById.get(d.containerId)?.code ?? "—")
-          .join(", ") || "—",
-      quantity: m.sources.reduce((a, s) => a + s.quantity, 0),
-      loss: m.loss,
-      operator: m.operator,
-      status: m.status === "Posted" ? "Reconciled" : m.status,
-    }));
+/** Live data — one row per posted event, not one per movement line. */
+export default async function MovementsPage() {
+  const { activeProject, role } = await requireDashboardContext();
+  const [movements, loss] = await Promise.all([
+    listMovements(activeProject.id),
+    totalRecordedLoss(activeProject.id),
+  ]);
+
+  const rows: MovementRow[] = movements.map((m) => ({
+    reference: m.reference,
+    movementType: humanise(m.eventType),
+    date: m.occurredAt,
+    sources: m.sources,
+    destination: m.destination,
+    quantity: m.quantity,
+    loss: m.loss,
+    operator: m.operator,
+    status: m.reconciled ? "Reconciled" : "Exception",
+  }));
 
   return (
     <Page>
       <PageHeader
         title="Movements"
         meta={
-          <>
-            {MOVEMENTS.length} posted movement events ·{" "}
-            {formatKg(TOTAL_RECORDED_LOSS)} kg recorded loss across the period
-          </>
+          movements.length === 0 ? (
+            "No movements posted yet"
+          ) : (
+            <>
+              {movements.length} posted movement events · {formatKg(loss)} kg
+              recorded loss across the project
+            </>
+          )
         }
         actions={
-          <LinkButton href="/dashboard/movements/new">
-            <Plus className="size-3.5" strokeWidth={1.75} />
-            New transfer
-          </LinkButton>
+          roleHasPermission(role, "movement.create") ? (
+            <LinkButton href="/dashboard/movements/new">
+              <Plus className="size-3.5" strokeWidth={1.75} />
+              New transfer
+            </LinkButton>
+          ) : undefined
         }
       />
       <MovementsTable rows={rows} />

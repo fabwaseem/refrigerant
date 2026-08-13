@@ -124,16 +124,43 @@ export function StatusBadge({
   );
 }
 
-/** Severity chip for the exception queue. */
+/**
+ * Severity chip for the exception queue.
+ *
+ * The four bands are the ledger's own vocabulary (LINEAGE spec §4.4): only Blocking
+ * refuses the transaction, but Material and Blocking both refuse a period lock — so
+ * Material reads critical, not merely a warning. High/Medium/Low are the older
+ * three-band strings still produced by the screens that have not been repointed at
+ * the database yet.
+ */
+export type Severity =
+  | "Informational"
+  | "Warning"
+  | "Material"
+  | "Blocking"
+  | "High"
+  | "Medium"
+  | "Low";
+
+const SEVERITY_TONES: Record<string, StatusTone> = {
+  Blocking: "critical",
+  Material: "critical",
+  High: "critical",
+  Warning: "warning",
+  Medium: "warning",
+  Informational: "neutral",
+  Low: "neutral",
+};
+
 export function SeverityBadge({
   severity,
   className,
 }: {
-  severity: "High" | "Medium" | "Low";
+  /** Accepts either vocabulary; anything unregistered falls back to neutral. */
+  severity: Severity | (string & {});
   className?: string;
 }) {
-  const tone: StatusTone =
-    severity === "High" ? "critical" : severity === "Medium" ? "warning" : "neutral";
+  const tone: StatusTone = SEVERITY_TONES[severity] ?? "neutral";
 
   return (
     <span

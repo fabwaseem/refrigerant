@@ -230,16 +230,16 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 1 | Schema, migrations, auth, RBAC, audit, evidence storage | ✅ done — 28 tests |
 | 2 | Ledger posting primitive, recovery service | ✅ done — 25 tests |
 | 2 | Auth, RBAC and recovery screens wired to the database | ✅ done |
-| 3 | Inventory, receipt, transfer/consolidation, split, lineage engine | ✅ done — 29 tests |
-| 3 | Container & movement screens wired to the database | ⬜ next |
-| 4 | Sampling & laboratory | ⬜ |
+| 3 | Inventory, receipt, transfer/consolidation, split, lineage engine | ✅ done — 34 tests |
+| 3 | Container & movement screens wired to the database | ✅ done |
+| 4 | Sampling & laboratory | ⬜ next |
 | 5 | Shipment & destruction | ⬜ |
 | 6 | Mass balance & exceptions | ⬜ |
 | 7 | Reports & verifier experience | ⬜ |
 | 8 | Hardening & pilot | ⬜ |
 
 ```bash
-pnpm test:all         # Phase 1 (28) + Phase 2 (25) + Phase 3 (29), real database
+pnpm test:all         # Phase 1 (28) + Phase 2 (25) + Phase 3 (34), real database
 pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
 
@@ -319,20 +319,23 @@ Postgres returns `numeric` as a string precisely so this stays lossless.
 ## What is live vs still seeded
 
 **Live against Postgres:** sign-in/sign-up, route protection, the dashboard shell
-(project selector, sidebar, global search, notifications), and the recovery register,
-detail page and review workflow.
+(project selector, sidebar, global search, notifications), the recovery register,
+detail page and review workflow, and — as of Phase 3 — the container register,
+container detail (ledger, composition, lineage graph, evidence, audit), the movement
+register, movement detail, and the transfer builder, which now posts through
+`postTransfer`.
 
-**Still reading `src/lib/data.ts`** (the in-memory seeded module): containers,
-movements, samples, shipments, destruction, exceptions, evidence, mass balance,
-chain of custody, reports and the admin screens. Each gets repointed as its phase
-lands — Phase 3 takes containers and movements next.
+**Still reading `src/lib/data.ts`** (the in-memory seeded module): samples, shipments,
+destruction, exceptions, evidence, mass balance, chain of custody, reports and the
+admin screens. Each gets repointed as its phase lands — Phase 4 takes sampling and
+laboratory next.
 
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
 
 ## Not yet built
 
-1. **Phases 3–8** as above.
+1. **Phases 4–8** as above.
 3. **Real exports** — the `DataTable` CSV export works; the report and
    verification-package buttons on `/dashboard/reports` are not wired.
 4. **QR generation and scanning**; offline capture queue.

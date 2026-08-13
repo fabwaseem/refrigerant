@@ -9,15 +9,13 @@ import {
   Field,
   FieldGrid,
 } from "@/components/dashboard/page-shell";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, SeverityBadge } from "@/components/status-badge";
 import { Quantity } from "@/components/quantity";
-import { MOVEMENTS, PROJECT, containerById } from "@/lib/data";
+import { requireDashboardContext } from "@/server/context";
+import { getMovementByReference } from "@/server/queries/movements";
+import { humanise } from "@/lib/labels";
 import { formatDateTime, formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-export async function generateStaticParams() {
-  return MOVEMENTS.map((m) => ({ reference: m.reference }));
-}
 
 export async function generateMetadata({
   params,
@@ -30,70 +28,145 @@ export default async function MovementDetailPage({
   params,
 }: PageProps<"/dashboard/movements/[reference]">) {
   const { reference } = await params;
-  const movement = MOVEMENTS.find((m) => m.reference === reference);
+  const { activeProject } = await requireDashboardContext();
+
+  const movement = await getMovementByReference(activeProject.id, reference);
   if (!movement) notFound();
 
-  const sourceTotal = movement.sources.reduce((a, s) => a + s.quantity, 0);
-  const destinationTotal = movement.destinations.reduce(
-    (a, d) => a + d.quantity,
+  const destinationTotal = movement.lines.reduce(
+    (sum, line) => sum + Number(line.quantity),
     0,
   );
-  // Variance is what the ledger could not account for after loss is applied.
-  const variance =
-    Math.round((sourceTotal - destinationTotal - movement.loss) * 10) / 10;
-  const reconciled = Math.abs(variance) <= PROJECT.tolerances.transferKg;
-  const isTerminal = movement.movementType === "Destruction feed";
-  const isLossOnly = movement.destinations.length === 0 && !isTerminal;
+  const lossTotal = movement.lines.reduce(
+    (sum, line) => sum + Number(line.lossQuantity),
+    0,
+  );
+  /*
+   * The ledger cannot hold an unbalanced event: every line debits its source
+   * `quantity + loss` and credits its destination `quantity`. So the source total is
+   * not a second measurement to reconcile against here — it is the sum of the two
+   * columns below, by construction. What is worth showing is the loss the posting
+   * recorded, and whether an exception was raised over it.
+   */
+  const sourceTotal = destinationTotal + lossTotal;
+  const openExceptions = movement.exceptions.filter((e) => e.status !== "resolved");
+  const reconciled = openExceptions.length === 0;
+
+  const sources = movement.lines.filter((line) => line.sourceCode);
+  const destinations = movement.lines.filter((line) => line.destinationCode);
+  const isTerminal = movement.eventType === "destruction_feed";
+  const isLossOnly = destinations.length === 0 && !isTerminal;
 
   return (
     <Page>
       <PageHeader
         backHref="/dashboard/movements"
         backLabel="Movements"
-        title={`Movement ${movement.reference}`}
-        status={<StatusBadge status={reconciled ? "Reconciled" : "Unreconciled"} />}
+        title={`Movement ${movement.eventReference}`}
+        status={
+          <StatusBadge status={reconciled ? "Reconciled" : "Exception"} />
+        }
         meta={
           <>
-            {movement.movementType} · {formatDateTime(movement.occurredAt)} ·{" "}
-            {movement.location}
+            {humanise(movement.eventType)} ·{" "}
+            {formatDateTime(movement.occurredAt.toISOString())}
+            {movement.location ? ` · ${movement.location}` : ""}
           </>
         }
       />
 
+      {movement.reversedBy ? (
+        <div className="mb-4 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-muted px-4 py-3">
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0 text-warning"
+            strokeWidth={1.5}
+          />
+          <p className="text-[13px] text-warning-foreground dark:text-warning">
+            This event was reversed by{" "}
+            <Link
+              href={`/dashboard/movements/${movement.reversedBy}`}
+              className="font-mono underline underline-offset-4"
+            >
+              {movement.reversedBy}
+            </Link>
+            . The quantities below describe what was originally posted, not current
+            inventory.
+          </p>
+        </div>
+      ) : null}
+
+      {openExceptions.length > 0 ? (
+        <div className="mb-4 space-y-2">
+          {openExceptions.map((exception) => (
+            <Link
+              key={exception.id}
+              href={`/dashboard/exceptions/${exception.exceptionReference}`}
+              className="flex items-start gap-3 rounded-xl border border-critical/30 bg-critical-muted px-4 py-3 transition-colors hover:bg-critical-muted/70"
+            >
+              <TriangleAlert
+                className="mt-0.5 size-4 shrink-0 text-critical"
+                strokeWidth={1.5}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-[13px] font-medium">
+                    {exception.exceptionType}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {exception.exceptionReference}
+                  </span>
+                  <SeverityBadge severity={humanise(exception.severity)} />
+                </span>
+                <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                  {exception.description}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-8">
           <Panel title="Source containers" bodyClassName="p-0">
-            <ul className="divide-y">
-              {movement.sources.map((line) => {
-                const container = containerById.get(line.containerId);
-                return (
+            {sources.length === 0 ? (
+              <p className="px-4 py-4 text-[13px] text-muted-foreground">
+                This event has no source container — the material entered the system
+                here.
+              </p>
+            ) : (
+              <ul className="divide-y">
+                {sources.map((line) => (
                   <li
-                    key={line.containerId}
+                    key={line.id}
                     className="flex items-center justify-between gap-4 px-4 py-3"
                   >
                     <span className="min-w-0">
                       <Link
-                        href={`/dashboard/containers/${container?.code}`}
+                        href={`/dashboard/containers/${line.sourceCode}`}
                         className="font-mono text-[13px] font-medium underline-offset-4 hover:underline"
                       >
-                        {container?.code}
+                        {line.sourceCode}
                       </Link>
                       <span className="mt-0.5 block text-[12px] text-muted-foreground">
-                        {container?.containerType}
+                        {humanise(line.sourceType ?? "")}
+                        {Number(line.lossQuantity) > 0
+                          ? ` · ${formatKg(Number(line.lossQuantity))} kg recorded as loss`
+                          : ""}
                       </span>
                     </span>
                     <Quantity
-                      value={line.quantity}
+                      value={Number(line.quantity) + Number(line.lossQuantity)}
                       precise
                       className="font-mono text-[14px]"
                     />
                   </li>
-                );
-              })}
-            </ul>
+                ))}
+              </ul>
+            )}
             <div className="flex items-center justify-between border-t px-4 py-3">
               <span className="text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-                Source total
+                Released by sources
               </span>
               <Quantity
                 value={sourceTotal}
@@ -107,8 +180,7 @@ export default async function MovementDetailPage({
             <Panel title="Adjustment" bodyClassName="p-5">
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 This event removed material from inventory without a destination
-                container. It is recorded as a loss against the source, not as a
-                transfer.
+                container. It is recorded against the source, not as a transfer.
               </p>
               {movement.notes ? (
                 <p className="mt-3 rounded-lg border bg-muted px-3 py-2 text-[13px]">
@@ -124,40 +196,37 @@ export default async function MovementDetailPage({
               {isTerminal ? (
                 <div className="px-4 py-4">
                   <p className="text-[13px] leading-relaxed text-muted-foreground">
-                    The full source quantity left the container population and was
-                    fed into a destruction batch. It is accounted for by the
-                    destruction event rather than by another container.
+                    The full source quantity left the container population and was fed
+                    into a destruction batch. It is accounted for by the destruction
+                    event rather than by another container.
                   </p>
                 </div>
               ) : (
                 <ul className="divide-y">
-                  {movement.destinations.map((line) => {
-                    const container = containerById.get(line.containerId);
-                    return (
-                      <li
-                        key={line.containerId}
-                        className="flex items-center justify-between gap-4 px-4 py-3"
-                      >
-                        <span className="min-w-0">
-                          <Link
-                            href={`/dashboard/containers/${container?.code}`}
-                            className="font-mono text-[13px] font-medium underline-offset-4 hover:underline"
-                          >
-                            {container?.code}
-                          </Link>
-                          <span className="mt-0.5 block text-[12px] text-muted-foreground">
-                            {container?.containerType} · capacity{" "}
-                            {container?.capacity} kg
-                          </span>
+                  {destinations.map((line) => (
+                    <li
+                      key={line.id}
+                      className="flex items-center justify-between gap-4 px-4 py-3"
+                    >
+                      <span className="min-w-0">
+                        <Link
+                          href={`/dashboard/containers/${line.destinationCode}`}
+                          className="font-mono text-[13px] font-medium underline-offset-4 hover:underline"
+                        >
+                          {line.destinationCode}
+                        </Link>
+                        <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                          {humanise(line.destinationType ?? "")} · capacity{" "}
+                          {formatKg(Number(line.destinationCapacity ?? 0))} kg
                         </span>
-                        <Quantity
-                          value={line.quantity}
-                          precise
-                          className="font-mono text-[14px]"
-                        />
-                      </li>
-                    );
-                  })}
+                      </span>
+                      <Quantity
+                        value={Number(line.quantity)}
+                        precise
+                        className="font-mono text-[14px]"
+                      />
+                    </li>
+                  ))}
                 </ul>
               )}
             </Panel>
@@ -168,13 +237,12 @@ export default async function MovementDetailPage({
         <div className="flex flex-col gap-4 lg:col-span-4">
           <Panel title="Reconciliation" bodyClassName="p-5">
             <dl className="space-y-2.5">
-              <SummaryRow label="Source total" value={sourceTotal} />
-              {!isTerminal ? (
-                <SummaryRow label="Destination" value={destinationTotal} />
-              ) : (
-                <SummaryRow label="Fed to destruction" value={sourceTotal} />
-              )}
-              <SummaryRow label="Recorded loss" value={movement.loss} muted />
+              <SummaryRow label="Released by sources" value={sourceTotal} />
+              <SummaryRow
+                label={isTerminal ? "Fed to destruction" : "Received"}
+                value={destinationTotal}
+              />
+              <SummaryRow label="Recorded loss" value={lossTotal} muted />
             </dl>
 
             <div
@@ -189,30 +257,34 @@ export default async function MovementDetailPage({
                 ) : (
                   <TriangleAlert className="size-4" strokeWidth={1.75} />
                 )}
-                {reconciled ? "Reconciled" : "Variance"}
+                {reconciled ? "Balanced" : "Under investigation"}
               </span>
               <span className="font-mono text-[15px] font-medium tabular-nums">
-                {formatKg(Math.abs(variance))}
+                {formatKg(0)}
                 <span className="ml-1 text-[11px] font-normal opacity-70">kg</span>
               </span>
             </div>
 
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              Project transfer tolerance is {PROJECT.tolerances.transferKg} kg.
-              Inputs must equal outputs plus recorded loss within that band.
+              A posted event always balances — inputs equal outputs plus recorded
+              loss, enforced by the ledger. The project transfer tolerance of{" "}
+              {movement.tolerance} kg decides whether the loss above is accepted
+              silently or raises an exception.
             </p>
           </Panel>
 
           <Panel title="Event" bodyClassName="p-5">
             <FieldGrid columns={2}>
-              <Field label="Type">{movement.movementType}</Field>
-              <Field label="Status">{movement.status}</Field>
+              <Field label="Type">{humanise(movement.eventType)}</Field>
+              <Field label="Status">{humanise(movement.status)}</Field>
               <Field label="Operator">{movement.operator}</Field>
               <Field label="Location" className="col-span-2">
-                {movement.location}
+                {movement.location ?? "—"}
               </Field>
               <Field label="Posted at" className="col-span-2">
-                {formatDateTime(movement.occurredAt)}
+                {movement.postedAt
+                  ? formatDateTime(movement.postedAt.toISOString())
+                  : "—"}
               </Field>
             </FieldGrid>
 

@@ -3,11 +3,15 @@
  *
  * One conversion point so `under_review` never reaches a screen, and so the status
  * vocabulary in `status-badge.tsx` receives the same strings it registers.
+ *
+ * Every word is capitalised, not just the first: the registry holds "Under Review"
+ * and "In Use", so sentence case would silently miss and fall back to a neutral tone
+ * on statuses that are meant to read as warnings.
  */
 export function humanise(value: string): string {
   return value
     .split("_")
-    .map((word, i) => (i === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
 

@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { TopBar } from "@/components/dashboard/top-bar";
-import { EmptyState } from "@/components/dashboard/page-shell";
 import type { SearchEntry } from "@/components/dashboard/global-search";
 import { getDashboardContext } from "@/server/context";
 import { countRecoveriesNeedingReview } from "@/server/queries/recoveries";
@@ -19,27 +17,16 @@ export default async function DashboardLayout({
   // expired between the edge check and here.
   if (!context) redirect("/sign-in?next=/dashboard");
 
-  /* A real state, not an error: an account exists before an administrator grants it
-     a project role. Saying so beats an empty dashboard that looks broken. */
+  /*
+   * A real state, not an error: an account exists before it holds a project role.
+   *
+   * It is also a dead end if left as one — every route under /dashboard is gated
+   * here, including the screens that create a project, so a deployment with no
+   * projects could never onboard itself through the interface. `/setup` sits outside
+   * this layout for exactly that reason.
+   */
   if (!context.activeProject) {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center px-6">
-        <div className="w-full max-w-md">
-          <EmptyState
-            title="No project access yet"
-            detail={`${context.user.email} is signed in, but an administrator has not granted access to a project. Once they do, your work will appear here.`}
-            action={
-              <Link
-                href="/"
-                className="text-[13px] font-medium underline-offset-4 hover:underline"
-              >
-                Back to the site
-              </Link>
-            }
-          />
-        </div>
-      </div>
-    );
+    redirect("/setup");
   }
 
   const projectId = context.activeProject.id;

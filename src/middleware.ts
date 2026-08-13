@@ -25,5 +25,8 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  /* `/setup` is included: it is signed-in-only, and without it an anonymous visitor
+     would reach the first-run flow and only discover the problem when the first
+     server action rejected them. */
+  matcher: ["/dashboard/:path*", "/setup"],
 };

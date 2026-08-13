@@ -13,6 +13,7 @@ import {
 } from "./schema";
 import type { ProjectAccess } from "@/lib/auth/session";
 import { acceptRecovery, createRecovery, submitRecovery } from "@/server/recovery";
+import { buildStorageKey, getStorage } from "@/lib/storage";
 
 /**
  * Walks one recovery through the real workflow: technician creates and submits,
@@ -106,17 +107,43 @@ async function main() {
   });
   console.log(`  ✓ ${recovered.recoveryReference} created (${recovered.status})`);
 
+  /*
+   * Written through the storage driver, not fabricated.
+   *
+   * An evidence row pointing at a key that was never uploaded is precisely the state
+   * the verification package exists to detect — so seeding one would mean the demo
+   * ships a defect the product would correctly report. The bytes are a placeholder,
+   * but the object, its size and its checksum are real.
+   */
+  const storage = getStorage();
+
   for (const documentType of ["equipment_photo", "nameplate_photo"] as const) {
+    const body = Buffer.from(
+      `Placeholder ${documentType} for ${recovered.recoveryReference}`,
+      "utf8",
+    );
+    const written = await storage.put({
+      key: buildStorageKey({
+        projectId: proj.id,
+        entityType: "recovery_event",
+        entityId: recovered.id,
+        documentType,
+        filename: `${recovered.recoveryReference}-${documentType}.txt`,
+      }),
+      body,
+      contentType: "text/plain",
+    });
+
     await db.insert(evidenceFile).values({
       projectId: proj.id,
       entityType: "recovery_event",
       entityId: recovered.id,
       documentType,
-      filename: `${recovered.recoveryReference}-${documentType}.jpg`,
-      storageKey: `demo/${crypto.randomUUID()}`,
-      mimeType: "image/jpeg",
-      fileSize: 2048,
-      checksumSha256: "b".repeat(64),
+      filename: `${recovered.recoveryReference}-${documentType}.txt`,
+      storageKey: written.key,
+      mimeType: "text/plain",
+      fileSize: written.size,
+      checksumSha256: written.checksumSha256,
       uploadedByName: "Ahmed Khan",
     });
   }

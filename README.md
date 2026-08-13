@@ -236,10 +236,13 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 5 | Shipment, destruction, approval & lock, screens wired | ✅ done — 24 tests |
 | 6 | Mass balance, exceptions, period close & lock, screens wired | ✅ done — 26 tests |
 | 7 | Reports, verification package, chain of custody | ✅ done — 18 tests |
-| 8 | Hardening & pilot | ⬜ next |
+| 8 | Hardening — integration, permissions, preflight, pilot dataset | ✅ done — 20 tests |
 
 ```bash
-pnpm test:all         # Phases 1–7: 28 + 25 + 34 + 26 + 24 + 26 + 18, real database
+pnpm test:all         # Phases 1–8: 28+25+34+26+24+26+18+20 = 201, real database
+pnpm preflight        # pre-pilot security and integrity checks
+pnpm db:pilot         # the §25 pilot dataset, built through the services
+pnpm db:clean-tests   # removes fixtures left by a crashed test run
 pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
 
@@ -336,11 +339,36 @@ the dashboard home and the admin screens. Phase 8 is the last pass.
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
 
+## Before a pilot
+
+Run `pnpm preflight`. It checks the things that are correct in the code and wrong in the
+environment, and exits non-zero so it can gate a deployment. Against this development
+database it currently reports:
+
+| Check | State |
+|---|---|
+| Database role | **fail** — connected as `postgres`, a superuser. It can `ALTER TABLE … DISABLE TRIGGER`, which turns the append-only audit trail from enforced into advisory. |
+| Database password | **fail** — 4 characters. |
+| `BETTER_AUTH_SECRET` | **fail** — 9 characters. Session tokens are signed with it. |
+| `STORAGE_SIGNING_SECRET` | **fail** — 9 characters. Evidence URLs are signed with it. |
+| Evidence storage | **fail** — 2 rows from an early `demo:recovery` run point at objects that were never written. |
+
+Everything else passes: the append-only guards are attached and enabled, the derivation
+functions are present, the period-overlap constraint holds, the verifier role holds no
+write permission, and conservation is exact.
+
+The first four are environment changes: run `scripts/setup-db.sql` to create the
+non-superuser `cryolith` role, then rotate the three secrets. The fifth clears with
+`pnpm db:reset && pnpm db:seed && pnpm db:pilot` — `demo-recovery.ts` used to fabricate a
+storage key without uploading anything, which is now fixed, but the rows it wrote remain.
+
 ## Not yet built
 
-1. **Phase 8** as above.
-3. **Real exports** — the `DataTable` CSV export works; the report and
-   verification-package buttons on `/dashboard/reports` are not wired.
-4. **QR generation and scanning**; offline capture queue.
-5. **S3 driver** — the storage interface is S3-shaped and the local driver implements it
+1. **A visual pass** — every screen is wired and typed and the build is clean, but none
+   has been confirmed in a browser, because that needs a signed-in session.
+2. **QR generation and scanning**; offline capture queue.
+3. **S3 driver** — the storage interface is S3-shaped and the local driver implements it
    fully, including signed URLs. `STORAGE_DRIVER=s3` needs one new driver file.
+4. **Two requirements are partial**, both marked ◐ in the matrix with the reasoning
+   written down: REQ-52 (no project↔laboratory approval list to validate against) and
+   REQ-61 (no methodology DRE threshold to compare against).

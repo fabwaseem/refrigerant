@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES2017",
+    // ES2020+ is required for BigInt literals: the ledger uses fixed-point
+    // bigint arithmetic so masses never touch a float (src/lib/decimal.ts).
+    "target": "ES2022",
     "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,

@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# evidence object storage (local driver)
+.storage/
+
+# keep the env template tracked
+!.env.example

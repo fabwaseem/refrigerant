@@ -15,6 +15,47 @@ pnpm verify       # typecheck + ledger self-checks + lint
 
 ---
 
+## Database setup
+
+Local PostgreSQL 18, no Docker. One-time setup:
+
+**1. Create the role and database.** Open `scripts/setup-db.sql`, change
+`change_me_now` to a password of your choosing, then run it as the superuser:
+
+```bash
+psql -U postgres -f scripts/setup-db.sql
+```
+
+**2. Create `.env.local`** from the template and fill in that same password:
+
+```bash
+cp .env.example .env.local
+```
+
+`BETTER_AUTH_SECRET` and `STORAGE_SIGNING_SECRET` each need a random value:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+**3. Migrate and seed:**
+
+```bash
+pnpm db:migrate && pnpm db:seed && pnpm test:db
+```
+
+`db:migrate` applies the generated schema **and** the hand-written integrity guards in
+`drizzle/guards/` — triggers, the non-overlapping-period EXCLUDE constraint, and the
+balance/lineage functions. Drizzle cannot express those, and they are the difference
+between an application that tries not to corrupt the ledger and a database that refuses
+to let it.
+
+Seeded accounts all use the password printed at the end of the seed run. Sign in as
+`layla.hassan@meridian.ae` (project manager) or `auditor@vantage.co.uk` (read-only
+verifier) to see the role differences.
+
+---
+
 ## What this is
 
 A complete, navigable front end: marketing site, authentication, and a 20-screen operational
@@ -181,20 +222,57 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 
 ---
 
+## Phase status
+
+| Phase | Scope | State |
+|---|---|---|
+| 0 | Requirements matrix, data model, lineage/mass-balance spec, workflow map | ✅ done |
+| 1 | Schema, migrations, auth, RBAC, audit, evidence storage | ✅ done — 28 tests |
+| 2 | Ledger posting primitive, recovery service | ✅ done — 25 tests |
+| 2 | Recovery UI wired to the database | ⬜ next |
+| 3 | Inventory, receipt, transfer/consolidation, lineage engine | ⬜ |
+| 4 | Sampling & laboratory | ⬜ |
+| 5 | Shipment & destruction | ⬜ |
+| 6 | Mass balance & exceptions | ⬜ |
+| 7 | Reports & verifier experience | ⬜ |
+| 8 | Hardening & pilot | ⬜ |
+
+```bash
+pnpm test:all     # Phase 1 (28) + Phase 2 (25), against the real database
+```
+
+### What the database enforces on its own
+
+19 CHECK constraints plus hand-written guards in `drizzle/guards/`:
+
+- `audit_event` rejects UPDATE and DELETE outright
+- posted `material_event` rows reject deletion and substantive edits; voiding needs a reason
+- movement lines of a posted event are immutable
+- locked destruction events reject edits
+- reporting periods cannot overlap within a project (GiST EXCLUDE)
+- `container_balance()`, `project_unaccounted_mass()` and `container_lineage_upstream()`
+  compute in SQL `numeric`
+
+### Two decisions worth knowing
+
+**Ledger posting runs at `SERIALIZABLE`.** The balance check aggregates rows the
+transaction has not locked, so under `READ COMMITTED` two operators drawing from the
+same cylinder would both see a sufficient balance and both commit. The test
+`concurrent transfers cannot overdraw a cylinder` asserts exactly one of two racing
+7 kg withdrawals against a 10 kg cylinder succeeds.
+
+**Masses never touch a JavaScript float.** `src/lib/decimal.ts` works in integer
+bigint at scale 3 and only renders to a decimal string at the database boundary.
+Postgres returns `numeric` as a string precisely so this stays lossless.
+
 ## Not yet built
 
-Everything behind the UI. In rough dependency order:
-
-1. **The four Phase-0 artifacts** the plan requires — requirements matrix, ERD, lineage &
-   mass-balance spec, workflow/screen map.
-2. **Postgres schema + migrations**, mirroring `src/lib/domain.ts`.
-3. **Server-side domain logic** — the transfer/destruction validation currently living in the
-   transfer builder and recovery wizard is UI feedback only and must be re-implemented
-   authoritatively server-side. Ledger writes must be atomic.
-4. **Auth, RBAC and project scoping** — the role-permission matrix on `/dashboard/users` is
-   presentational.
-5. **Object storage for evidence** — the evidence list renders metadata and checksums; no files
-   are stored or served, and no thumbnails are faked.
-6. **Real exports** — the `DataTable` CSV export is live and works; the report and verification-package
-   buttons on `/dashboard/reports` are not wired.
-7. **QR generation and scanning**; offline capture queue.
+1. **Recovery UI wiring** — the screens still read `src/lib/data.ts` (the seeded
+   in-memory module), not the database. The services and their tests are done; the pages
+   need repointing at real queries and server actions.
+2. **Phases 3–8** as above.
+3. **Real exports** — the `DataTable` CSV export works; the report and
+   verification-package buttons on `/dashboard/reports` are not wired.
+4. **QR generation and scanning**; offline capture queue.
+5. **S3 driver** — the storage interface is S3-shaped and the local driver implements it
+   fully, including signed URLs. `STORAGE_DRIVER=s3` needs one new driver file.

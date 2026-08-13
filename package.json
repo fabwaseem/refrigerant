@@ -16,7 +16,7 @@
     "db:reset": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/reset.ts",
     "test:db": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/run.ts",
     "test:phase2": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase2.ts",
-    "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3 && pnpm test:phase4 && pnpm test:phase5 && pnpm test:phase6 && pnpm test:phase7 && pnpm test:phase8",
+    "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3 && pnpm test:phase4 && pnpm test:phase5 && pnpm test:phase6 && pnpm test:phase7 && pnpm test:phase8 && pnpm test:phase9",
     "demo:recovery": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/demo-recovery.ts",
     "test:phase3": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase3.ts",
     "test:phase4": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase4.ts",
@@ -27,7 +27,8 @@
     "preflight": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/preflight.ts",
     "db:clean-tests": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/clean-tests.ts",
     "test:phase8": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase8.ts",
-    "db:create-admin": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/create-admin.ts"
+    "db:create-admin": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/create-admin.ts",
+    "test:phase9": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase9.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

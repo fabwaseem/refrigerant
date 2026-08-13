@@ -23,6 +23,19 @@ import {
  * be closed, never removed".
  */
 
+/*
+ * Correlated subqueries here write the outer column **fully qualified in the SQL
+ * itself** — `"organisation"."id"`, not `${organisation.id}`.
+ *
+ * Drizzle only qualifies a column reference when the query has a join. In a
+ * single-table select `${organisation.id}` renders as bare `"id"`, which inside
+ * `FROM project WHERE proponent_organisation_id = "id"` binds to `project.id` — the
+ * row is compared to itself and the count is silently zero. No error, just a wrong
+ * number on an administration screen, which is the worst kind of wrong.
+ *
+ * Aliasing the inner table does not help: `FROM project pr` still exposes `pr.id` as
+ * bare `id`. Only explicit qualification of the outer reference is safe.
+ */
 const orgName = sql<string>`COALESCE(${organisation.tradingName}, ${organisation.legalName})`;
 
 /* -------------------------------------------------------------------------- */
@@ -45,10 +58,10 @@ export async function listProjects(userId: string) {
       role: projectMember.role,
       memberStatus: projectMember.status,
       recoveries: sql<number>`(
-        SELECT count(*)::int FROM recovery_event WHERE project_id = ${project.id}
+        SELECT count(*)::int FROM recovery_event re WHERE re.project_id = ${project.id}
       )`,
       containers: sql<number>`(
-        SELECT count(*)::int FROM container WHERE project_id = ${project.id}
+        SELECT count(*)::int FROM container ct WHERE ct.project_id = ${project.id}
       )`,
       held: sql<string>`(
         SELECT COALESCE(SUM(container_balance(c.id)), 0)
@@ -100,13 +113,13 @@ export async function listOrganisations() {
       /* Where this organisation is actually used — it decides whether it can be
          closed without leaving a dangling reference on a live record. */
       projects: sql<number>`(
-        SELECT count(*)::int FROM project WHERE proponent_organisation_id = ${organisation.id}
+        SELECT count(*)::int FROM project pr WHERE pr.proponent_organisation_id = "organisation"."id"
       )`,
       technicians: sql<number>`(
-        SELECT count(*)::int FROM technician WHERE organisation_id = ${organisation.id}
+        SELECT count(*)::int FROM technician tc WHERE tc.organisation_id = "organisation"."id"
       )`,
       sites: sql<number>`(
-        SELECT count(*)::int FROM collection_point WHERE organisation_id = ${organisation.id}
+        SELECT count(*)::int FROM collection_point cp WHERE cp.organisation_id = "organisation"."id"
       )`,
     })
     .from(organisation)
@@ -176,10 +189,10 @@ export async function listCollectionPoints(projectId: string) {
       status: collectionPoint.status,
       organisation: orgName,
       equipmentCount: sql<number>`(
-        SELECT count(*)::int FROM equipment WHERE collection_point_id = ${collectionPoint.id}
+        SELECT count(*)::int FROM equipment eq WHERE eq.collection_point_id = ${collectionPoint.id}
       )`,
       recoveryCount: sql<number>`(
-        SELECT count(*)::int FROM recovery_event WHERE collection_point_id = ${collectionPoint.id}
+        SELECT count(*)::int FROM recovery_event re WHERE re.collection_point_id = ${collectionPoint.id}
       )`,
     })
     .from(collectionPoint)
@@ -203,7 +216,7 @@ export async function listEquipment(projectId: string) {
       site: collectionPoint.name,
       refrigerant: refrigerant.refrigerantCode,
       recoveryCount: sql<number>`(
-        SELECT count(*)::int FROM recovery_event WHERE equipment_id = ${equipment.id}
+        SELECT count(*)::int FROM recovery_event re WHERE re.equipment_id = ${equipment.id}
       )`,
     })
     .from(equipment)
@@ -232,9 +245,9 @@ export async function listContainersAdmin(projectId: string) {
       location: collectionPoint.name,
       balance: sql<string>`container_balance(${container.id})`,
       movementCount: sql<number>`(
-        SELECT count(*)::int FROM material_movement
-        WHERE source_container_id = ${container.id}
-           OR destination_container_id = ${container.id}
+        SELECT count(*)::int FROM material_movement mm
+        WHERE mm.source_container_id = ${container.id}
+           OR mm.destination_container_id = ${container.id}
       )`,
     })
     .from(container)
@@ -265,7 +278,7 @@ export async function listTechnicians() {
         AND ${technician.licenceExpiry} < CURRENT_DATE + INTERVAL '90 days'
       )`,
       recoveryCount: sql<number>`(
-        SELECT count(*)::int FROM recovery_event WHERE technician_id = ${technician.id}
+        SELECT count(*)::int FROM recovery_event re WHERE re.technician_id = ${technician.id}
       )`,
     })
     .from(technician)
@@ -286,7 +299,7 @@ export async function listRefrigerants() {
       effectiveFrom: refrigerant.effectiveFrom,
       effectiveTo: refrigerant.effectiveTo,
       usageCount: sql<number>`(
-        SELECT count(*)::int FROM recovery_event WHERE refrigerant_id = ${refrigerant.id}
+        SELECT count(*)::int FROM recovery_event re WHERE re.refrigerant_id = "refrigerant"."id"
       )`,
     })
     .from(refrigerant)

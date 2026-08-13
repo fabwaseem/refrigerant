@@ -237,9 +237,10 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 6 | Mass balance, exceptions, period close & lock, screens wired | ✅ done — 26 tests |
 | 7 | Reports, verification package, chain of custody | ✅ done — 18 tests |
 | 8 | Hardening — integration, permissions, preflight, pilot dataset | ✅ done — 20 tests |
+| 9 | Administration — onboarding, master data, the seeded module retired | ✅ done — 29 tests |
 
 ```bash
-pnpm test:all         # Phases 1–8: 28+25+34+26+24+26+18+20 = 201, real database
+pnpm test:all         # Phases 1–9: 28+25+34+26+24+26+18+20+29 = 230, real database
 pnpm preflight        # pre-pilot security and integrity checks
 pnpm db:pilot         # the §25 pilot dataset, built through the services
 pnpm db:clean-tests   # removes fixtures left by a crashed test run
@@ -333,8 +334,9 @@ approval and lock. Phase 6 adds the mass-balance statement, the exception queue 
 its resolution workflow, and reporting-period readiness, lock and unlock. Phase 7 adds
 the chain-of-custody walk, the register exports and the verification package.
 
-**Still reading `src/lib/data.ts`** (the in-memory seeded module): the evidence index,
-the dashboard home and the admin screens. Phase 8 is the last pass.
+**`src/lib/data.ts` no longer exists.** Every screen reads the database. The seeded
+module, its self-check and the orphaned `domain.ts` were deleted once the last seven
+screens were wired in Phase 9.
 
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
@@ -426,6 +428,11 @@ storage key without uploading anything, which is now fixed, but the rows it wrot
 
 1. **A visual pass** — every screen is wired and typed and the build is clean, but none
    has been confirmed in a browser, because that needs a signed-in session.
+2. **Evidence upload from the browser.** The storage driver, checksums, signed URLs and
+   the download route all work, and the seed and pilot scripts upload real objects — but
+   no screen has a file input. The recovery wizard therefore creates a **draft**: its
+   photograph checkboxes cannot produce evidence rows, and marking it submitted would
+   claim evidence the record does not have.
 2. **QR generation and scanning**; offline capture queue.
 3. **S3 driver** — the storage interface is S3-shaped and the local driver implements it
    fully, including signed URLs. `STORAGE_DRIVER=s3` needs one new driver file.

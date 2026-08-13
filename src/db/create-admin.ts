@@ -18,8 +18,9 @@ import { auth } from "@/lib/auth/auth";
  *
  *   ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=... pnpm db:create-admin
  *
- * Idempotent: an existing account is granted admin on every project rather than
- * duplicated, and its password is left alone.
+ * Idempotent, and the usual second run needs no password: an existing account is
+ * granted admin on every project rather than duplicated, which is exactly what you
+ * want after seeding a project that did not exist the first time.
  */
 
 function requireEnv(name: string, hint: string): string {
@@ -53,14 +54,6 @@ async function main() {
       "  ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=... pnpm db:create-admin",
   ).toLowerCase();
 
-  const password = requireEnv(
-    "ADMIN_PASSWORD",
-    "Generate one with:  openssl rand -base64 24\n" +
-      "Then:  ADMIN_EMAIL=... ADMIN_PASSWORD=... pnpm db:create-admin",
-  );
-
-  assertStrong(password);
-
   const name = process.env.ADMIN_NAME?.trim() || "System Administrator";
 
   console.log(`\nBootstrap administrator: ${email}\n`);
@@ -75,9 +68,23 @@ async function main() {
   let userId: string;
 
   if (existing) {
+    /* No password needed to re-run.
+     *
+     * The common second invocation is "grant this account admin on the project that
+     * now exists". Demanding a password for that would put the highest-value
+     * credential in the system into shell history for no benefit — it is not
+     * verified against anything here, and the existing one is never touched. */
     userId = existing.id;
-    console.log("  · account already exists — password left unchanged");
+    console.log("  · account already exists — password not required, and unchanged");
   } else {
+    const password = requireEnv(
+      "ADMIN_PASSWORD",
+      "Generate one with:  openssl rand -base64 24\n" +
+        "Then:  ADMIN_EMAIL=... ADMIN_PASSWORD=... pnpm db:create-admin",
+    );
+
+    assertStrong(password);
+
     /* Through Better Auth, so the password is hashed by the same code path a real
        sign-up uses. Inserting the row directly would store something the sign-in
        endpoint cannot verify. */

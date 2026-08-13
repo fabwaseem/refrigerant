@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Page, PageHeader } from "@/components/dashboard/page-shell";
 import { ContainersTable, type ContainerRow } from "./containers-table";
+import { ContainerForm } from "./container-forms";
 import { requireDashboardContext } from "@/server/context";
 import { listContainers } from "@/server/queries/containers";
+import { getFormOptions } from "@/server/queries/admin";
+import { roleHasPermission } from "@/lib/auth/permissions";
 import { humanise } from "@/lib/labels";
 import { formatKg } from "@/lib/format";
 
@@ -10,8 +13,11 @@ export const metadata: Metadata = { title: "Containers" };
 
 /** Live data — every balance here is derived from the movement ledger. */
 export default async function ContainersPage() {
-  const { activeProject } = await requireDashboardContext();
-  const containers = await listContainers(activeProject.id);
+  const { activeProject, role } = await requireDashboardContext();
+  const [containers, options] = await Promise.all([
+    listContainers(activeProject.id),
+    getFormOptions(activeProject.id),
+  ]);
 
   const rows: ContainerRow[] = containers.map((c) => ({
     code: c.code,
@@ -39,6 +45,14 @@ export default async function ContainersPage() {
               currently held
             </>
           )
+        }
+        actions={
+          <ContainerForm
+            projectId={activeProject.id}
+            organisations={options.organisations.map((o) => ({ id: o.id, name: o.name }))}
+            sites={options.sites}
+            canCreate={roleHasPermission(role, "container.create")}
+          />
         }
       />
       <ContainersTable rows={rows} />

@@ -17,7 +17,26 @@ import {
 import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
 import { ArrowUpRight, Flame, Container as ContainerIcon, ClipboardList } from "lucide-react";
-import type { LineageEdge, LineageNode } from "@/lib/data";
+/**
+ * Declared here rather than imported from the seeded module: the graph is fed by
+ * `containerLineageGraph`, and depending on a demo fixture for the shape of live data
+ * is how the fixture outlives its usefulness.
+ */
+export type LineageNode = {
+  id: string;
+  kind: "recovery" | "container" | "shipment" | "destruction";
+  label: string;
+  sublabel: string;
+  quantity: number;
+  href?: string;
+};
+
+export type LineageEdge = {
+  id: string;
+  source: string;
+  target: string;
+  quantity: number;
+};
 import { formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

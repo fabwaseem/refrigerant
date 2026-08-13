@@ -1,154 +1,150 @@
 import type { Metadata } from "next";
-import { Check, X } from "lucide-react";
-import { Page, PageHeader, Panel } from "@/components/dashboard/page-shell";
+import { Page, PageHeader, Panel, EmptyState } from "@/components/dashboard/page-shell";
 import { StatusBadge } from "@/components/status-badge";
-import { ORGANISATIONS, RECOVERIES, TECHNICIANS } from "@/lib/data";
+import { AddMember, MemberStatus, RoleSelect, ROLES } from "./member-controls";
+import { requireDashboardContext } from "@/server/context";
+import { listMembers, listUnassignedUsers } from "@/server/queries/admin";
+import { permissionsForRole, roleHasPermission } from "@/lib/auth/permissions";
+import { humanise } from "@/lib/labels";
 import { formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Users" };
 
-/** Explicit action permissions, not page visibility (MVP plan §33). */
-const PERMISSIONS = [
-  "recovery.create",
-  "recovery.review",
-  "movement.create",
-  "analysis.submit",
-  "destruction.approve",
-  "period.lock",
-  "audit.read",
-] as const;
+/** Live data — who may do what on this project. */
+export default async function UsersPage() {
+  const { activeProject, role, user } = await requireDashboardContext();
+  const canManage = roleHasPermission(role, "user.manage");
 
-const ROLE_MATRIX: Record<string, readonly boolean[]> = {
-  Administrator: [true, true, true, true, true, true, true],
-  "Project manager": [true, true, true, true, true, true, true],
-  "Field technician": [true, false, false, false, false, false, false],
-  "Facility operator": [false, false, true, false, false, false, false],
-  "Laboratory / QA": [false, false, false, true, false, false, false],
-  "Auditor / verifier": [false, false, false, false, false, false, true],
-};
+  const [members, candidates] = await Promise.all([
+    listMembers(activeProject.id),
+    canManage ? listUnassignedUsers(activeProject.id) : Promise.resolve([]),
+  ]);
 
-export default function UsersPage() {
+  const activeAdmins = members.filter(
+    (m) => m.role === "admin" && m.status === "active",
+  ).length;
+
   return (
     <Page>
       <PageHeader
-        title="Users & roles"
-        meta="Permissions are enforced server-side by action, never by hiding buttons"
+        title="Users"
+        meta={
+          <>
+            {members.length} {members.length === 1 ? "member" : "members"} on{" "}
+            {activeProject.projectCode}
+          </>
+        }
+        actions={
+          canManage ? (
+            <AddMember
+              projectId={activeProject.id}
+              candidates={candidates.map((c) => ({
+                id: c.id,
+                name: c.name,
+                email: c.email,
+                organisation: c.organisation,
+              }))}
+            />
+          ) : undefined
+        }
       />
 
-      <div className="flex flex-col gap-4">
-        <Panel title="Technicians" bodyClassName="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b">
-                  {[
-                    "Name",
-                    "Reference",
-                    "Organisation",
-                    "Licence",
-                    "Expiry",
-                    "Recoveries",
-                    "Status",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-4 py-2.5 text-left text-[11px] font-medium tracking-[0.04em] whitespace-nowrap text-muted-foreground uppercase"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {TECHNICIANS.map((technician) => {
-                  const org = ORGANISATIONS.find(
-                    (o) => o.id === technician.organisationId,
-                  );
-                  const count = RECOVERIES.filter(
-                    (r) => r.technicianId === technician.id,
-                  ).length;
-                  const expiringSoon =
-                    new Date(technician.licenceExpiry).getTime() -
-                      new Date("2026-08-13").getTime() <
-                    60 * 86_400_000;
-
-                  return (
-                    <tr key={technician.id} className="border-b last:border-b-0">
-                      <td className="px-4 py-3 font-medium">{technician.name}</td>
-                      <td className="px-4 py-3 font-mono text-[12px]">
-                        {technician.reference}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{org?.name}</td>
-                      <td className="px-4 py-3 font-mono text-[12px] text-muted-foreground">
-                        {technician.licence}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-4 py-3 whitespace-nowrap",
-                          expiringSoon ? "text-warning" : "text-muted-foreground",
-                        )}
-                      >
-                        {formatDate(technician.licenceExpiry)}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[12px] tabular-nums">
-                        {count}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={technician.status} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <Panel title="Members" bodyClassName="p-0" className="mb-4">
+        {members.length === 0 ? (
+          <div className="p-4">
+            <EmptyState title="No members" detail="Nobody has a role on this project." />
           </div>
-        </Panel>
+        ) : (
+          <ul className="divide-y">
+            {members.map((member) => {
+              const isLastAdmin =
+                member.role === "admin" && member.status === "active" && activeAdmins === 1;
 
-        <Panel title="Role permission matrix" bodyClassName="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b">
-                  <th className="px-4 py-2.5 text-left text-[11px] font-medium tracking-[0.04em] whitespace-nowrap text-muted-foreground uppercase">
-                    Role
-                  </th>
-                  {PERMISSIONS.map((permission) => (
-                    <th
-                      key={permission}
-                      className="px-3 py-2.5 text-center font-mono text-[10px] font-medium whitespace-nowrap text-muted-foreground"
-                    >
-                      {permission}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(ROLE_MATRIX).map(([role, grants]) => (
-                  <tr key={role} className="border-b last:border-b-0">
-                    <td className="px-4 py-3 whitespace-nowrap">{role}</td>
-                    {grants.map((granted, i) => (
-                      <td key={i} className="px-3 py-3 text-center">
-                        {granted ? (
-                          <Check
-                            className="mx-auto size-3.5 text-success"
-                            strokeWidth={2}
+              return (
+                <li
+                  key={member.userId}
+                  className="flex flex-wrap items-center justify-between gap-4 px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-[13px] font-medium">{member.name}</span>
+                      {member.userId === user.id ? (
+                        <span className="rounded bg-muted px-1 py-px font-mono text-[9px] tracking-wide text-muted-foreground uppercase">
+                          you
+                        </span>
+                      ) : null}
+                      <StatusBadge status={humanise(member.status)} dot={false} />
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {member.email}
+                      {member.organisation ? ` · ${member.organisation}` : ""} · since{" "}
+                      {formatDate(member.since.toISOString())}
+                    </p>
+                    {isLastAdmin ? (
+                      <p className="mt-1 text-[11px] text-warning">
+                        The only active administrator — their role and access are locked
+                        until another one exists.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {canManage ? (
+                      <>
+                        <RoleSelect
+                          projectId={activeProject.id}
+                          userId={member.userId}
+                          role={member.role}
+                          disabled={isLastAdmin}
+                        />
+                        {!isLastAdmin ? (
+                          <MemberStatus
+                            projectId={activeProject.id}
+                            userId={member.userId}
+                            status={member.status}
                           />
-                        ) : (
-                          <X
-                            className="mx-auto size-3.5 text-muted-foreground/30"
-                            strokeWidth={1.75}
-                          />
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="text-[12px] text-muted-foreground">
+                        {humanise(member.role)}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+
+      {/* What each role can actually do — the matrix, not a description of it. */}
+      <Panel title="Roles" bodyClassName="p-0">
+        <ul className="divide-y">
+          {ROLES.map((r) => {
+            const permissions = permissionsForRole(r.value);
+            return (
+              <li key={r.value} className="px-4 py-3">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-[13px] font-medium">{r.label}</span>
+                  <span className="text-[12px] text-muted-foreground">{r.detail}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {permissions.length} permissions
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                  {permissions.join(" · ")}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="border-t px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+          There is no inheritance between roles. Each holds exactly the permissions
+          listed — &ldquo;project manager inherits technician&rdquo; is how a verifier
+          eventually acquires write access by accident.
+        </p>
+      </Panel>
     </Page>
   );
 }

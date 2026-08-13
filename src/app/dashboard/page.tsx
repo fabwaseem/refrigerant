@@ -1,13 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  Plus,
-  ScanLine,
-  ArrowLeftRight,
-  ArrowRight,
-  Check,
-  TriangleAlert,
-} from "lucide-react";
+import { Plus, ArrowLeftRight, ArrowRight, Check, TriangleAlert } from "lucide-react";
 import {
   Page,
   PageHeader,
@@ -15,339 +8,329 @@ import {
   LinkButton,
   Metric,
   MetricRow,
+  EmptyState,
 } from "@/components/dashboard/page-shell";
-import { MaterialFlow } from "@/components/dashboard/material-flow";
 import { StatusBadge, SeverityBadge } from "@/components/status-badge";
+import { requireDashboardContext } from "@/server/context";
+import { projectOverview } from "@/server/queries/overview";
+import { roleHasPermission } from "@/lib/auth/permissions";
+import { humanise } from "@/lib/labels";
+import { formatDate, formatDateTime, formatKg } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { formatDateTime, formatKg } from "@/lib/format";
-import {
-  AUDIT_EVENTS,
-  CONTAINERS,
-  CURRENT_PERIOD,
-  OPEN_EXCEPTIONS,
-  PROJECT,
-  RECOVERIES,
-  TOTAL_DESTROYED,
-  TOTAL_IN_INVENTORY,
-  TOTAL_IN_TRANSIT,
-  TOTAL_RECOVERED,
-  TOTAL_UNRECONCILED,
-  containerBalance,
-  materialFlow,
-  readinessScore,
-} from "@/lib/data";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function DashboardPage() {
-  const flow = materialFlow();
-  const readiness = readinessScore();
-  const topExceptions = [...OPEN_EXCEPTIONS]
-    .sort((a, b) => {
-      const rank = { High: 0, Medium: 1, Low: 2 } as const;
-      return rank[a.severity] - rank[b.severity];
-    })
-    .slice(0, 4);
+/** Live data. Every figure is derived from the same queries the detail screens use. */
+export default async function DashboardPage() {
+  const { activeProject, role } = await requireDashboardContext();
+  const overview = await projectOverview(activeProject.id);
 
-  const inventory = [
-    {
-      label: "At aggregation",
-      count: CONTAINERS.filter(
-        (c) => containerBalance(c.id) > 0 && c.containerType !== "Aggregation tank",
-      ).length,
-    },
-    {
-      label: "Aggregation tanks",
-      count: CONTAINERS.filter(
-        (c) => c.containerType === "Aggregation tank" && containerBalance(c.id) > 0,
-      ).length,
-    },
-    {
-      label: "Empty containers",
-      count: CONTAINERS.filter((c) => containerBalance(c.id) <= 0).length,
-    },
-    {
-      label: "Flagged containers",
-      count: OPEN_EXCEPTIONS.filter((e) => e.entityType === "Container").length,
-    },
-  ];
+  const { balance, readiness, counts, period } = overview;
 
   return (
     <Page>
       <PageHeader
-        eyebrow={PROJECT.code}
-        title={PROJECT.name}
-        status={<StatusBadge status={PROJECT.status} />}
+        title={activeProject.projectName}
         meta={
-          <>
-            Reporting period {formatPeriod()} ·{" "}
-            <span className="text-foreground">{CURRENT_PERIOD.status}</span> ·{" "}
-            {PROJECT.methodology} v{PROJECT.methodologyVersion}
-          </>
+          period ? (
+            <>
+              {activeProject.projectCode} · reporting period{" "}
+              {formatDate(period.periodStart)} – {formatDate(period.periodEnd)} ·{" "}
+              {humanise(period.status)}
+            </>
+          ) : (
+            <>
+              {activeProject.projectCode} · no open reporting period — nothing can be
+              posted until one exists
+            </>
+          )
         }
         actions={
           <>
-            <LinkButton href="/dashboard/recoveries/new">
-              <Plus className="size-3.5" strokeWidth={1.75} />
-              New recovery
-            </LinkButton>
-            <LinkButton href="/dashboard/containers" variant="outline">
-              <ScanLine className="size-3.5" strokeWidth={1.5} />
-              Scan container
-            </LinkButton>
-            <LinkButton href="/dashboard/movements/new" variant="outline">
-              <ArrowLeftRight className="size-3.5" strokeWidth={1.5} />
-              Create transfer
-            </LinkButton>
+            {roleHasPermission(role, "recovery.create") ? (
+              <LinkButton href="/dashboard/recoveries/new">
+                <Plus className="size-3.5" strokeWidth={1.75} />
+                New recovery
+              </LinkButton>
+            ) : null}
+            {roleHasPermission(role, "movement.create") ? (
+              <LinkButton href="/dashboard/movements/new" variant="outline">
+                <ArrowLeftRight className="size-3.5" strokeWidth={1.5} />
+                Transfer
+              </LinkButton>
+            ) : null}
           </>
         }
       />
 
-      {/* ---------------- Primary operational metrics (spec §4.2) ------------- */}
-      <MetricRow className="mb-5 grid-cols-2 lg:grid-cols-5">
-        <Metric label="Recovered" value={formatKg(TOTAL_RECOVERED)} />
-        <Metric label="In inventory" value={formatKg(TOTAL_IN_INVENTORY)} />
-        <Metric label="In transit" value={formatKg(TOTAL_IN_TRANSIT)} />
+      {/* ---------------- Headline figures ---------------- */}
+      <MetricRow className="mb-4">
         <Metric
-          label="Destroyed"
-          value={formatKg(TOTAL_DESTROYED)}
-          tone="success"
+          label="Recovered"
+          value={formatKg(Number(balance.recovered))}
+          unit="kg"
+          detail={`${counts.accepted} of ${counts.recoveries} recoveries accepted`}
         />
         <Metric
-          label="Unreconciled"
-          value={formatKg(TOTAL_UNRECONCILED)}
-          tone={TOTAL_UNRECONCILED > 0 ? "critical" : "default"}
-          href="/dashboard/mass-balance"
-          className="col-span-2 lg:col-span-1"
+          label="Held in containers"
+          value={formatKg(Number(balance.held))}
+          unit="kg"
+          detail={`across ${counts.containers} containers`}
+        />
+        <Metric
+          label="Destroyed"
+          value={formatKg(Number(balance.destroyed))}
+          unit="kg"
+          detail={`${counts.destructions} destruction events`}
+        />
+        <Metric
+          label="Unaccounted"
+          value={balance.unaccounted}
+          unit="kg"
+          detail={
+            balance.reconciles ? "conservation holds exactly" : "system defect — investigate"
+          }
         />
       </MetricRow>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* ---------------- Material flow ---------------- */}
-        <Panel
-          title="Material flow"
-          className="lg:col-span-5"
-          bodyClassName="p-5"
-          action={
-            <Link
-              href="/dashboard/mass-balance"
-              className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Mass balance →
-            </Link>
-          }
+      {/* ---------------- Conservation ---------------- */}
+      {!balance.reconciles ? (
+        <Link
+          href="/dashboard/mass-balance"
+          className="mb-4 flex items-start gap-3 rounded-xl border border-critical/30 bg-critical-muted px-4 py-3 transition-colors hover:bg-critical-muted/70"
         >
-          <MaterialFlow stages={flow} />
-        </Panel>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-critical" strokeWidth={1.5} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-critical-foreground dark:text-critical">
+              {balance.unaccounted} kg cannot be accounted for
+            </span>
+            <span className="mt-0.5 block text-[12px] text-muted-foreground">
+              This is a software defect, not an operational discrepancy — physical losses
+              are already recorded on the right-hand side of the identity.
+            </span>
+          </span>
+        </Link>
+      ) : null}
 
+      <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
+          {/* ---------------- Material flow ---------------- */}
+          <Panel title="Material flow" bodyClassName="p-0">
+            <ul className="divide-y">
+              {overview.flow.map((stage) => (
+                <li
+                  key={stage.label}
+                  className="flex items-center justify-between gap-4 px-4 py-3"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium">{stage.label}</span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {stage.detail}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[15px] tabular-nums">
+                    {formatKg(stage.quantity)}
+                    <span className="ml-1 text-[11px] text-muted-foreground">kg</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+              Each stage is derived from the movement ledger rather than accumulated as
+              material moves, so no stage can drift from what was actually posted.
+            </p>
+          </Panel>
+
           {/* ---------------- Exceptions ---------------- */}
           <Panel
-            title="Requires attention"
+            title="Open exceptions"
             bodyClassName="p-0"
             action={
               <Link
                 href="/dashboard/exceptions"
-                className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
+                className="text-[12px] text-muted-foreground underline-offset-4 hover:underline"
               >
-                View all ({OPEN_EXCEPTIONS.length}) →
+                All exceptions
               </Link>
+            }
+          >
+            {overview.openExceptions.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="Nothing outstanding"
+                  detail="Every measurement has agreed within its configured tolerance."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {overview.openExceptions.map((e) => (
+                  <li key={e.id}>
+                    <Link
+                      href={`/dashboard/exceptions/${e.reference}`}
+                      className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent/50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="text-[13px] font-medium">{e.exceptionType}</span>
+                          <SeverityBadge severity={humanise(e.severity)} />
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {e.entityLabel ?? e.reference}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                          {e.description}
+                        </span>
+                      </span>
+                      <ArrowRight
+                        className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                        strokeWidth={1.5}
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          {/* ---------------- Readiness ---------------- */}
+          <Panel
+            title="Period readiness"
+            bodyClassName="p-0"
+            action={
+              <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                {readiness.passed}/{readiness.total}
+              </span>
             }
           >
             <ul className="divide-y">
-              {topExceptions.map((exception) => (
-                <li key={exception.id}>
-                  <Link
-                    href={`/dashboard/exceptions/${exception.reference}`}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors duration-200 hover:bg-accent/60"
-                  >
-                    <SeverityBadge severity={exception.severity} className="mt-0.5" />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-[13px] font-medium">
-                          {exception.entityLabel}
-                        </span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {exception.reference}
-                        </span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
-                        {exception.description}
-                      </span>
-                    </span>
-                    <ArrowRight
-                      className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-                      strokeWidth={1.5}
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
-          {/* ---------------- Verification readiness ---------------- */}
-          <Panel
-            title="Verification readiness"
-            bodyClassName="p-5"
-            action={
-              <Link
-                href="/dashboard/reporting-periods"
-                className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-              >
-                Reporting period →
-              </Link>
-            }
-          >
-            <div className="flex items-center gap-5">
-              <div className="shrink-0">
-                <span className="font-mono text-[34px] leading-none tracking-tight tabular-nums">
-                  {readiness.percent}
-                  <span className="text-[18px] text-muted-foreground">%</span>
-                </span>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {readiness.passed} of {readiness.total} checks passing
-                </p>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex h-1.5 gap-1">
-                  {readiness.checks.map((check) => (
-                    <span
-                      key={check.label}
-                      className={cn(
-                        "flex-1 rounded-full",
-                        check.state === "pass"
-                          ? "bg-success"
-                          : check.blocking
-                            ? "bg-critical"
-                            : "bg-warning",
-                      )}
-                    />
-                  ))}
-                </div>
-                {readiness.blockers > 0 ? (
-                  <p className="mt-3 flex items-center gap-1.5 text-[12px] text-critical">
-                    <TriangleAlert className="size-3.5" strokeWidth={1.5} />
-                    {readiness.blockers} blocking{" "}
-                    {readiness.blockers === 1 ? "issue" : "issues"} — period cannot
-                    be locked
-                  </p>
-                ) : (
-                  <p className="mt-3 flex items-center gap-1.5 text-[12px] text-success">
-                    <Check className="size-3.5" strokeWidth={1.5} />
-                    Ready to lock
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <ul className="mt-5 grid gap-x-6 gap-y-2 border-t pt-4 sm:grid-cols-2">
               {readiness.checks.map((check) => (
                 <li key={check.label}>
                   <Link
                     href={check.href}
-                    className="group flex items-start gap-2 text-[12px]"
+                    className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-accent/50"
                   >
-                    {check.state === "pass" ? (
-                      <Check
-                        className="mt-px size-3.5 shrink-0 text-success"
-                        strokeWidth={2}
-                      />
-                    ) : (
-                      <TriangleAlert
-                        className={cn(
-                          "mt-px size-3.5 shrink-0",
-                          check.blocking ? "text-critical" : "text-warning",
-                        )}
-                        strokeWidth={1.75}
-                      />
-                    )}
-                    <span className="min-w-0 text-muted-foreground transition-colors group-hover:text-foreground">
-                      {check.detail}
+                    <span className="mt-0.5 shrink-0">
+                      {check.state === "pass" ? (
+                        <Check className="size-3.5 text-success" strokeWidth={2} />
+                      ) : (
+                        <TriangleAlert
+                          className={cn(
+                            "size-3.5",
+                            check.blocking ? "text-critical" : "text-warning",
+                          )}
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12px] font-medium">{check.label}</span>
+                      <span className="block text-[11px] leading-relaxed text-muted-foreground">
+                        {check.detail}
+                      </span>
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
+            <div className="flex items-center justify-between border-t px-4 py-3">
+              <span className="text-[12px] text-muted-foreground">
+                {readiness.blockers === 0
+                  ? "Nothing blocking a period lock"
+                  : `${readiness.blockers} blocking ${readiness.blockers === 1 ? "check" : "checks"}`}
+              </span>
+              <StatusBadge
+                status={readiness.blockers === 0 ? "Approved" : "Blocked"}
+                dot={false}
+              />
+            </div>
+          </Panel>
+
+          {/* ---------------- Inventory ---------------- */}
+          <Panel
+            title="Fullest containers"
+            bodyClassName="p-0"
+            action={
+              <Link
+                href="/dashboard/containers"
+                className="text-[12px] text-muted-foreground underline-offset-4 hover:underline"
+              >
+                All containers
+              </Link>
+            }
+          >
+            {overview.inventory.length === 0 ? (
+              <div className="p-4">
+                <EmptyState title="Nothing held" detail="No container holds material." />
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {overview.inventory.map((c) => {
+                  const pct = c.capacity > 0 ? (c.balance / c.capacity) * 100 : 0;
+                  return (
+                    <li key={c.code} className="px-4 py-2.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <Link
+                          href={`/dashboard/containers/${c.code}`}
+                          className="font-mono text-[12px] font-medium underline-offset-4 hover:underline"
+                        >
+                          {c.code}
+                        </Link>
+                        <span className="font-mono text-[12px] tabular-nums">
+                          {formatKg(c.balance)}
+                          <span className="ml-1 text-[10px] text-muted-foreground">
+                            / {formatKg(c.capacity)} kg
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={cn(
+                            "h-full rounded-full",
+                            pct > 90 ? "bg-warning" : "bg-foreground/40",
+                          )}
+                          style={{ width: `${Math.min(pct, 100)}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+
+          {/* ---------------- Activity ---------------- */}
+          <Panel title="Recent activity" bodyClassName="p-0">
+            {overview.recentActivity.length === 0 ? (
+              <div className="p-4">
+                <EmptyState title="No activity yet" detail="Nothing has been recorded." />
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {overview.recentActivity.map((event) => (
+                  <li key={event.id} className="px-4 py-2.5">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {formatDateTime(event.occurredAt.toISOString())}
+                      </span>
+                      <span className="text-[12px] font-medium">{event.actor}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {event.action}
+                      </span>
+                    </div>
+                    {event.reason ? (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {event.reason}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
         </div>
       </div>
-
-      {/* ---------------- Inventory + recent activity ---------------- */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-12">
-        <Panel title="Container inventory" className="lg:col-span-4" bodyClassName="p-0">
-          <ul className="divide-y">
-            {inventory.map((row) => (
-              <li
-                key={row.label}
-                className="flex items-center justify-between px-4 py-3"
-              >
-                <span className="text-[13px] text-muted-foreground">{row.label}</span>
-                <span className="font-mono text-[15px] tabular-nums">{row.count}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="border-t px-4 py-3">
-            <Link
-              href="/dashboard/containers"
-              className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Container register →
-            </Link>
-          </div>
-        </Panel>
-
-        <Panel
-          title="Recent material activity"
-          className="lg:col-span-8"
-          bodyClassName="p-0"
-          action={
-            <Link
-              href="/dashboard/audit"
-              className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Audit log →
-            </Link>
-          }
-        >
-          <ul className="divide-y">
-            {AUDIT_EVENTS.slice(0, 6).map((event) => (
-              <li
-                key={event.id}
-                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3"
-              >
-                <span className="font-mono text-[11px] whitespace-nowrap text-muted-foreground">
-                  {formatDateTime(event.occurredAt)}
-                </span>
-                <span className="min-w-0 flex-1 text-[13px]">
-                  <span className="font-medium">{event.actor}</span>{" "}
-                  <span className="text-muted-foreground">{event.action}</span>{" "}
-                  <span className="font-mono text-[12px]">{event.entityId}</span>
-                </span>
-                {event.newValue ? (
-                  <span className="truncate text-[12px] text-muted-foreground">
-                    {event.newValue}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
-
-      <p className="mt-6 text-[11px] text-muted-foreground">
-        {RECOVERIES.length} recovery events · {CONTAINERS.length} registered
-        containers · every quantity above is derived from the movement ledger.
-      </p>
     </Page>
   );
-}
-
-/* -------------------------------------------------------------------------- */
-
-function formatPeriod() {
-  const start = new Date(CURRENT_PERIOD.periodStart);
-  const end = new Date(CURRENT_PERIOD.periodEnd);
-  const fmt = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
-  return `${fmt.format(start)} – ${fmt.format(end)}`;
 }

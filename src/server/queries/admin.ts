@@ -257,6 +257,13 @@ export async function listTechnicians() {
       status: technician.status,
       organisation: orgName,
       organisationId: technician.organisationId,
+      /* Asked of the database rather than computed at render: "soon" depends on now,
+         and a server component that calls Date.now() while rendering is exactly the
+         impurity the React compiler refuses to memoise. */
+      licenceExpiringSoon: sql<boolean>`(
+        ${technician.licenceExpiry} IS NOT NULL
+        AND ${technician.licenceExpiry} < CURRENT_DATE + INTERVAL '90 days'
+      )`,
       recoveryCount: sql<number>`(
         SELECT count(*)::int FROM recovery_event WHERE technician_id = ${technician.id}
       )`,

@@ -15,6 +15,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { createRecoveryAction } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +40,7 @@ export type EquipmentOption = {
   refrigerant: string;
   charge: number;
   siteId: string;
+  refrigerantId: string | null;
 };
 
 export type CylinderOption = {
@@ -52,14 +54,18 @@ export type CylinderOption = {
 const STEPS = ["Site", "Equipment", "Cylinder", "Recovery", "Evidence", "Confirm"];
 
 export function RecoveryWizard({
+  projectId,
   sites,
   equipment,
   cylinders,
+  technicians,
   technicianName,
 }: {
+  projectId: string;
   sites: SiteOption[];
   equipment: EquipmentOption[];
   cylinders: CylinderOption[];
+  technicians: { id: string; name: string }[];
   technicianName: string;
 }) {
   const router = useRouter();
@@ -76,6 +82,7 @@ export function RecoveryWizard({
   const [reusedOnsite, setReusedOnsite] = useState(false);
   const [photos, setPhotos] = useState<Record<string, boolean>>({});
   const [attested, setAttested] = useState(false);
+  const [technicianId, setTechnicianId] = useState(technicians[0]?.id ?? "");
 
   const site = sites.find((s) => s.id === siteId);
   const asset = equipment.find((e) => e.id === equipmentId);
@@ -100,13 +107,43 @@ export function RecoveryWizard({
     attested,
   ][step];
 
+  /**
+   * Creates the recovery as a **draft**.
+   *
+   * It is not submitted for review here, and that is deliberate: acceptance requires
+   * the photographs and the signed declaration to exist as evidence rows with real
+   * checksums, and this wizard ticks boxes rather than uploading files. Marking it
+   * submitted would claim evidence the record does not have — so it lands as a draft
+   * and the detail page says what is still missing.
+   */
   async function submit() {
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1000));
-    toast.success("Recovery submitted", {
-      description: `${formatKg(amount)} kg into ${cylinder?.code} — awaiting review.`,
+
+    const result = await createRecoveryAction({
+      projectId,
+      equipmentId,
+      collectionPointId: siteId,
+      technicianId,
+      refrigerantId: asset?.refrigerantId ?? null,
+      quantityRecovered: quantity,
+      destinationContainerId: cylinderId,
+      activity: activity === "Service" ? "service" : "decommissioning",
+      serviceReason: activity === "Service" ? "Scheduled maintenance" : null,
+      reuseConfirmation: !reusedOnsite,
+      recoveryCompletedAt: new Date(),
+    });
+
+    if (!result.ok) {
+      setSubmitting(false);
+      toast.error("Recovery not created", { description: result.error });
+      return;
+    }
+
+    toast.success(`${result.reference} created`, {
+      description: `${formatKg(amount)} kg into ${cylinder?.code}. Attach the photographs and the signed declaration before it can be accepted.`,
     });
     router.push("/dashboard/recoveries");
+    router.refresh();
   }
 
   return (

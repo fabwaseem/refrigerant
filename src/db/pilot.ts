@@ -125,6 +125,20 @@ async function main() {
       .orderBy(container.containerCode),
   ]);
 
+  /*
+   * Only technicians who could actually sign for the work.
+   *
+   * The seed deliberately carries a suspended technician and licences with a range of
+   * expiry dates — that is what real master data looks like. A pilot script that fed
+   * them into `createRecovery` anyway would be testing the guard rather than building
+   * a dataset, and the guard is already tested. Picking eligible people is what an
+   * operator does, so it is what this does.
+   */
+  const eligibleTechs = techs.filter((t) => t.status === "active");
+  if (eligibleTechs.length === 0) {
+    throw new Error("No active technician in the seed — run `pnpm db:seed`.");
+  }
+
   const recoveryCylinders = cylinders.filter((c) => c.containerType === "recovery_cylinder");
   const transportCylinders = cylinders.filter((c) => c.containerType === "transport_cylinder");
   const tanks = cylinders.filter((c) => c.containerType === "aggregation_tank");
@@ -173,8 +187,24 @@ async function main() {
   for (let i = 0; i < RECOVERY_COUNT; i += 1) {
     const asset = assets[i % assets.length];
     const site = sites.find((s) => s.id === asset.collectionPointId) ?? sites[0];
-    const tech = techs[i % techs.length];
     const cylinder = recoveryCylinders[i % 12];
+
+    /* Dates advance first, so everything below is judged against the date of the
+       work rather than against a value that changes afterwards. */
+    day += 1 + Math.floor(random() * 2);
+    const at = new Date(Date.UTC(2026, 2, 2 + day, 8 + (i % 6), 15));
+
+    /* Eligibility is per event: a licence that lapses partway through the dataset
+       stops that person appearing on later recoveries instead of failing the run. */
+    const available = eligibleTechs.filter(
+      (t) => !t.licenceExpiry || new Date(t.licenceExpiry) >= at,
+    );
+    if (available.length === 0) {
+      throw new Error(
+        `No technician holds a valid licence on ${at.toISOString().slice(0, 10)}`,
+      );
+    }
+    const tech = available[i % available.length];
 
     const gasCode = asset.nameplateRefrigerantId
       ? (gases.find((g) => g.id === asset.nameplateRefrigerantId)?.refrigerantCode ?? "R134a")
@@ -183,9 +213,6 @@ async function main() {
 
     /* 3–28 kg, quantised to 100 g — a plausible service charge, not a round number. */
     const quantity = (3 + random() * 25).toFixed(1);
-
-    day += 1 + Math.floor(random() * 2);
-    const at = new Date(Date.UTC(2026, 2, 2 + day, 8 + (i % 6), 15));
 
     const record = await createRecovery(pm, {
       projectId: proj.id,

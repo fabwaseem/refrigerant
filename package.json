@@ -14,7 +14,7 @@
     "db:migrate": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/migrate.ts",
     "db:studio": "dotenv -e .env -- drizzle-kit studio",
     "db:seed": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/seed.ts",
-    "db:reset": "tsx --env-file=.env.local src/db/reset.ts",
+    "db:reset": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/reset.ts",
     "test:db": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/run.ts",
     "test:phase2": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase2.ts",
     "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3 && pnpm test:phase4 && pnpm test:phase5 && pnpm test:phase6 && pnpm test:phase7 && pnpm test:phase8",

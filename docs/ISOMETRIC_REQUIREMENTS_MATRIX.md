@@ -96,16 +96,23 @@ Any active organisation of type `laboratory` can currently be selected.
 
 ## E. Destruction
 
+REQ-61 is **partial**: the destruction technology and DRE are recorded, surfaced, and
+required before approval — but "DRE ≥ methodology threshold" is not compared against
+anything, because no methodology threshold exists to compare against. Supplying a
+plausible-looking default would be worse than the gap: it would read as a check that
+had passed. The threshold belongs in project configuration once the methodology owner
+supplies it.
+
 | ID | Clause | Requirement | Data required | Entity | Mandatory? | Capture | Evidence | Validation | Report | Impl | Tested |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| REQ-60 | §TBC | Destruction facility approved and permitted for the project | permit_reference, permit_expiry, validation_status | DestructionFacility | Yes | Master data | Permit, validation | Permit valid at destruction date | Destruction | ☐ | ☐ |
-| REQ-61 | §TBC | Destruction technology and DRE recorded | destruction_technology, dre | DestructionFacility | Yes | Master data | Validation report | DRE ≥ methodology threshold | Destruction | ☐ | ☐ |
-| REQ-62 | §TBC | Shipment dispatch and receipt weights both recorded | dispatch_net, received_net | ShipmentLine | Yes | Weighing | Transport doc | Variance flagged above tolerance | Shipments | ☐ | ☐ |
-| REQ-63 | §TBC | Transport documentation retained | transport_document_reference | Shipment | Config | Upload | Transport doc | Required before receipt confirmed | Evidence index | ☐ | ☐ |
-| REQ-64 | §TBC | Destruction event linked to the material actually destroyed | shipment/container/batch refs | DestructionEvent | Yes | System | — | FK chain resolves to recoveries | Lineage report | ☐ | ☐ |
-| REQ-65 | §TBC | Destroyed quantity cannot exceed eligible quantity | feed, eligible, destroyed | DestructionEvent | Yes | System | — | destroyed ≤ eligible ≤ feed | Destruction | ☐ | ☐ |
-| REQ-66 | §TBC | Destruction certificate attached before approval | certificate_reference, file | DestructionEvent | Yes | Upload | Certificate | Required for status = Approved | Evidence index | ☐ | ☐ |
-| REQ-67 | §TBC | Approved destruction event locked against edits | locked_at, locked_by | DestructionEvent | Yes | System | — | Locked rows reject UPDATE | Audit | ☐ | ☐ |
+| REQ-60 | §TBC | Destruction facility approved and permitted for the project | permit_reference, permit_expiry, validation_status | DestructionFacility | Yes | Master data | Permit, validation | Permit valid at destruction date | Destruction | ✅ | ✅ |
+| REQ-61 | §TBC | Destruction technology and DRE recorded | destruction_technology, dre | DestructionFacility | Yes | Master data | Validation report | DRE ≥ methodology threshold | Destruction | ◐ | ◐ |
+| REQ-62 | §TBC | Shipment dispatch and receipt weights both recorded | dispatch_net, received_net | ShipmentLine | Yes | Weighing | Transport doc | Variance flagged above tolerance | Shipments | ✅ | ✅ |
+| REQ-63 | §TBC | Transport documentation retained | transport_document_reference | Shipment | Config | Upload | Transport doc | Required before receipt confirmed | Evidence index | ✅ | ✅ |
+| REQ-64 | §TBC | Destruction event linked to the material actually destroyed | shipment/container/batch refs | DestructionEvent | Yes | System | — | FK chain resolves to recoveries | Lineage report | ✅ | ✅ |
+| REQ-65 | §TBC | Destroyed quantity cannot exceed eligible quantity | feed, eligible, destroyed | DestructionEvent | Yes | System | — | destroyed ≤ eligible ≤ feed | Destruction | ✅ | ✅ |
+| REQ-66 | §TBC | Destruction certificate attached before approval | certificate_reference, file | DestructionEvent | Yes | Upload | Certificate | Required for status = Approved | Evidence index | ✅ | ✅ |
+| REQ-67 | §TBC | Approved destruction event locked against edits | locked_at, locked_by | DestructionEvent | Yes | System | — | Locked rows reject UPDATE | Audit | ✅ | ✅ |
 
 ## F. Integrity, evidence & verification
 

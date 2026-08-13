@@ -233,13 +233,13 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 3 | Inventory, receipt, transfer/consolidation, split, lineage engine | ✅ done — 34 tests |
 | 3 | Container & movement screens wired to the database | ✅ done |
 | 4 | Sampling, laboratory analysis & QA, screens wired | ✅ done — 26 tests |
-| 5 | Shipment & destruction | ⬜ next |
-| 6 | Mass balance & exceptions | ⬜ |
+| 5 | Shipment, destruction, approval & lock, screens wired | ✅ done — 24 tests |
+| 6 | Mass balance & exceptions | ⬜ next |
 | 7 | Reports & verifier experience | ⬜ |
 | 8 | Hardening & pilot | ⬜ |
 
 ```bash
-pnpm test:all         # Phase 1 (28) + 2 (25) + 3 (34) + 4 (26), real database
+pnpm test:all         # Phase 1 (28) + 2 (25) + 3 (34) + 4 (26) + 5 (24), real database
 pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
 
@@ -324,19 +324,20 @@ detail page and review workflow, and — as of Phase 3 — the container registe
 container detail (ledger, composition, lineage graph, evidence, audit), the movement
 register, movement detail, and the transfer builder, which now posts through
 `postTransfer`. Phase 4 adds the sample register, sample registration, the chain of
-custody, laboratory result entry and quality review.
+custody, laboratory result entry and quality review. Phase 5 adds the shipment
+register, consignment and weigh-in, the destruction register, certificate entry,
+approval and lock.
 
-**Still reading `src/lib/data.ts`** (the in-memory seeded module): shipments,
-destruction, exceptions, evidence, mass balance, chain of custody, reports and the
-admin screens. Each gets repointed as its phase lands — Phase 5 takes shipment and
-destruction next.
+**Still reading `src/lib/data.ts`** (the in-memory seeded module): exceptions,
+evidence, mass balance, chain of custody, reports and the admin screens. Each gets
+repointed as its phase lands — Phase 6 takes mass balance and exceptions next.
 
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
 
 ## Not yet built
 
-1. **Phases 5–8** as above.
+1. **Phases 6–8** as above.
 3. **Real exports** — the `DataTable` CSV export works; the report and
    verification-package buttons on `/dashboard/reports` are not wired.
 4. **QR generation and scanning**; offline capture queue.

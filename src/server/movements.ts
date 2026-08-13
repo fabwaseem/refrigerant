@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { container, containerWeighing, materialEvent, materialMovement } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -65,6 +65,34 @@ function distribute(total: Decimal, weights: Decimal[]): Decimal[] {
   return parts;
 }
 
+/**
+ * A container that is out on a shipment may not be drawn on at origin (plan §8.9).
+ *
+ * The ledger primitive deliberately does not enforce this: receipt at destruction and
+ * the destruction feed itself both legitimately source a dispatched container. The
+ * rule belongs to the operator-facing paths, which are the ones that could otherwise
+ * transfer refrigerant out of a cylinder that is physically on a lorry.
+ */
+async function assertSourcesOnSite(containerIds: string[]) {
+  if (containerIds.length === 0) return;
+
+  const rows = await db
+    .select({ code: container.containerCode, status: container.status })
+    .from(container)
+    .where(inArray(container.id, containerIds));
+
+  const away = rows.filter(
+    (row) => row.status === "dispatched" || row.status === "in_transit",
+  );
+
+  if (away.length > 0) {
+    throw new LedgerError(
+      `${away.map((a) => a.code).join(", ")} ${away.length === 1 ? "is" : "are"} out on a shipment and cannot be drawn on`,
+      "container_in_transit",
+    );
+  }
+}
+
 export type TransferSource = {
   containerId: string;
   /** What the operator says left this container. */
@@ -113,6 +141,8 @@ export async function postTransfer(input: TransferInput): Promise<TransferResult
   if (declared.some((q) => q <= 0n)) {
     throw new LedgerError("Every source quantity must be positive", "non_positive_source");
   }
+
+  await assertSourcesOnSite(input.sources.map((s) => s.containerId));
 
   const sourceTotal = addAll(declared);
   const received = parseDecimal(input.receivedQuantity);
@@ -239,6 +269,8 @@ export async function postSplit(input: SplitInput): Promise<TransferResult> {
   if (amounts.some((q) => q <= 0n)) {
     throw new LedgerError("Every destination quantity must be positive", "non_positive_destination");
   }
+
+  await assertSourcesOnSite([input.sourceContainerId]);
 
   const loss = parseDecimal(input.lossQuantity ?? 0);
   const bands = await loadToleranceBands(db, input.projectId, "transfer");

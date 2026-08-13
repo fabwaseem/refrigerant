@@ -1,37 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { GitBranch, Lock, TriangleAlert } from "lucide-react";
+import { Flame } from "lucide-react";
 import {
   Page,
   PageHeader,
   Panel,
   Field,
   FieldGrid,
-  LinkButton,
+  EmptyState,
 } from "@/components/dashboard/page-shell";
 import { StatusBadge } from "@/components/status-badge";
 import { Quantity } from "@/components/quantity";
-import { EvidenceList } from "@/components/dashboard/evidence-list";
-import { LineageGraph } from "@/components/dashboard/lineage-graph";
-import {
-  DESTRUCTIONS,
-  DESTRUCTION_FACILITIES,
-  EXCEPTIONS,
-  SAMPLES,
-  SHIPMENTS,
-  contributingRecoveries,
-  containerById,
-  destructionFeedContainer,
-  evidenceFor,
-  lineageFor,
-  technicianName,
-} from "@/lib/data";
+import { EvidenceList, fromEvidenceRow } from "@/components/dashboard/evidence-list";
+import { ApprovalPanel, CertificatePanel } from "./destruction-actions";
+import { requireDashboardContext } from "@/server/context";
+import { getDestructionByReference } from "@/server/queries/destruction";
+import { roleHasPermission } from "@/lib/auth/permissions";
+import { humanise } from "@/lib/labels";
 import { formatDate, formatDateTime, formatKg } from "@/lib/format";
-
-export async function generateStaticParams() {
-  return DESTRUCTIONS.map((d) => ({ reference: d.reference }));
-}
 
 export async function generateMetadata({
   params,
@@ -44,307 +31,341 @@ export default async function DestructionDetailPage({
   params,
 }: PageProps<"/dashboard/destruction/[reference]">) {
   const { reference } = await params;
-  const destruction = DESTRUCTIONS.find((d) => d.reference === reference);
-  if (!destruction) notFound();
+  const { activeProject, role } = await requireDashboardContext();
 
-  const facility = DESTRUCTION_FACILITIES.find(
-    (f) => f.id === destruction.facilityId,
-  );
-  const shipment = SHIPMENTS.find((s) => s.id === destruction.shipmentId);
-  const feedContainerId = destructionFeedContainer(destruction.reference);
-  const feedContainer = feedContainerId ? containerById.get(feedContainerId) : null;
-  const sample = SAMPLES.find((s) => s.containerId === feedContainerId);
-  const recoveries = contributingRecoveries(destruction.reference);
-  const evidence = evidenceFor(destruction.reference);
-  const exceptions = EXCEPTIONS.filter((e) => e.entityId === destruction.reference);
-  const lineage = feedContainerId ? lineageFor(feedContainerId) : { nodes: [], edges: [] };
+  const record = await getDestructionByReference(activeProject.id, reference);
+  if (!record) notFound();
 
-  const locked = destruction.status === "Locked";
+  const permitValid =
+    record.facility?.permitExpiry != null &&
+    new Date(record.facility.permitExpiry) >= record.destructionDate;
+
+  /* The same four gates the service enforces, restated so the operator can see what
+     is missing rather than discovering it by pressing the button. */
+  const blockers: string[] = [];
+  if (!record.certificateReference) blockers.push("No certificate reference recorded.");
+  if (record.evidence.length === 0) blockers.push("The certificate is not attached as evidence.");
+  if (!record.analysis) blockers.push("No accepted laboratory analysis is linked.");
+  else if (record.analysis.resultStatus !== "accepted") {
+    blockers.push(`The linked analysis is "${humanise(record.analysis.resultStatus)}", not accepted.`);
+  }
+  if (!permitValid) {
+    blockers.push("The facility's permit was not valid on the destruction date.");
+  }
+  if (!record.facility?.dre) blockers.push("The facility has no recorded destruction efficiency.");
+  if (record.destroyed <= 0) blockers.push("Nothing has been recorded as destroyed.");
+
+  const eligiblePercent =
+    record.feed > 0 ? (record.eligible / record.feed) * 100 : 0;
+  const destroyedPercent =
+    record.eligible > 0 ? (record.destroyed / record.eligible) * 100 : 0;
 
   return (
     <Page>
       <PageHeader
         backHref="/dashboard/destruction"
         backLabel="Destruction"
-        title={`Destruction ${destruction.reference}`}
-        status={
-          <>
-            <StatusBadge status={destruction.status} />
-            {locked ? (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Lock className="size-3" strokeWidth={1.75} />
-                Immutable
-              </span>
-            ) : null}
-          </>
-        }
+        title={`Destruction ${record.destructionReference}`}
+        status={<StatusBadge status={humanise(record.status)} />}
         meta={
           <>
-            {facility?.name} · {destruction.batchReference} ·{" "}
-            {formatDate(destruction.destroyedAt)}
+            {record.facility?.facilityName ?? "—"} ·{" "}
+            {formatDate(record.destructionDate.toISOString())}
+            {record.batchReference ? ` · batch ${record.batchReference}` : ""}
           </>
-        }
-        actions={
-          feedContainer ? (
-            <LinkButton href={`/dashboard/containers/${feedContainer.code}`}>
-              <GitBranch className="size-3.5" strokeWidth={1.5} />
-              View chain of custody
-            </LinkButton>
-          ) : undefined
         }
       />
 
-      {exceptions
-        .filter((e) => e.status !== "Resolved")
-        .map((exception) => (
-          <Link
-            key={exception.id}
-            href={`/dashboard/exceptions/${exception.reference}`}
-            className="mb-4 flex items-start gap-3 rounded-xl border border-critical/30 bg-critical-muted px-4 py-3 transition-colors hover:bg-critical-muted/70"
-          >
-            <TriangleAlert
-              className="mt-0.5 size-4 shrink-0 text-critical"
-              strokeWidth={1.5}
-            />
-            <span className="min-w-0">
-              <span className="text-[13px] font-medium">
-                {exception.exceptionType}
-              </span>
-              <span className="mt-0.5 block text-[12px] text-muted-foreground">
-                {exception.description}
-              </span>
-            </span>
-          </Link>
-        ))}
-
-      {/* ---------------- Quantity chain ---------------- */}
-      <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
-        {[
-          { label: "Feed quantity", value: destruction.feedQuantity },
-          { label: "Eligible quantity", value: destruction.eligibleQuantity },
-          {
-            label: "Destroyed quantity",
-            value: destruction.destroyedQuantity,
-            tone: "success" as const,
-          },
-          { label: "Residual", value: destruction.residualQuantity },
-        ].map((metric) => (
-          <div key={metric.label} className="bg-card px-4 py-4">
-            <p className="text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              {metric.label}
-            </p>
-            <p
-              className={`mt-2 font-mono text-[24px] leading-none tracking-tight tabular-nums ${
-                metric.tone === "success" ? "text-success" : ""
-              }`}
-            >
-              {formatKg(metric.value)}
-              <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">
-                kg
-              </span>
-            </p>
-          </div>
-        ))}
+      {/* ---------------- Feed → eligible → destroyed ---------------- */}
+      <div className="mb-4 grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
+        <Metric
+          label="Fed to destruction"
+          value={record.feed}
+          detail={`${record.fed.length} ${record.fed.length === 1 ? "container" : "containers"}`}
+        />
+        <Metric
+          label="Eligible"
+          value={record.eligible}
+          detail={
+            record.analysis
+              ? `${eligiblePercent.toFixed(1)}% of feed · ${record.analysis.sampleReference}`
+              : "No analysis linked"
+          }
+        />
+        <Metric
+          label="Destroyed"
+          value={record.destroyed}
+          detail={
+            record.destroyed > 0
+              ? `${destroyedPercent.toFixed(1)}% of eligible`
+              : "Awaiting certificate"
+          }
+          emphasis
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
-          <Panel title="Destruction event" bodyClassName="p-5">
-            <FieldGrid columns={3}>
-              <Field label="Batch reference" mono>
-                {destruction.batchReference}
+          <Panel title="Containers consumed" bodyClassName="p-0">
+            {record.fed.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="No feed lines"
+                  detail="No ledger lines are recorded against this destruction event."
+                />
+              </div>
+            ) : (
+              <>
+                <ul className="divide-y">
+                  {record.fed.map((line) => (
+                    <li
+                      key={line.code}
+                      className="flex items-center justify-between gap-4 px-4 py-3"
+                    >
+                      <span className="min-w-0">
+                        <Link
+                          href={`/dashboard/containers/${line.code}`}
+                          className="font-mono text-[13px] font-medium underline-offset-4 hover:underline"
+                        >
+                          {line.code}
+                        </Link>
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                          {line.eventReference}
+                        </span>
+                      </span>
+                      <Quantity
+                        value={line.quantity}
+                        precise
+                        className="font-mono text-[14px]"
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <p className="border-t px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+                  Read from the movement ledger itself, not from a separate list — so
+                  what is shown here is what was actually posted.
+                </p>
+              </>
+            )}
+          </Panel>
+
+          {record.analysis ? (
+            <Panel
+              title="Eligibility basis"
+              bodyClassName="p-5"
+              action={
+                <Link
+                  href={`/dashboard/samples/${record.analysis.sampleReference}`}
+                  className="font-mono text-[12px] text-muted-foreground underline-offset-4 hover:underline"
+                >
+                  {record.analysis.sampleReference}
+                </Link>
+              }
+            >
+              <ul className="space-y-3">
+                {record.analysis.components.map((component) => (
+                  <li key={component.speciesCode}>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="font-mono text-[13px]">
+                        {component.speciesCode}
+                        <span className="ml-2 text-[11px] text-muted-foreground">
+                          {component.gwp == null
+                            ? "unidentified · not creditable"
+                            : `GWP ${component.gwp.toLocaleString("en-GB")}${component.eligible ? "" : " · ineligible"}`}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[13px] tabular-nums">
+                        {component.concentrationPercent.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={
+                          component.eligible
+                            ? "h-full rounded-full bg-foreground/35"
+                            : "h-full rounded-full bg-muted-foreground/25"
+                        }
+                        style={{ width: `${component.concentrationPercent}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <FieldGrid columns={2} className="mt-5 border-t pt-4">
+                <Field label="Effective GWP" mono>
+                  {Number(record.analysis.effectiveGwp ?? 0).toLocaleString("en-GB")}
+                </Field>
+                <Field label="Eligible mass" mono>
+                  {Number(record.analysis.eligibleMassPercent ?? 0).toFixed(1)}%
+                </Field>
+              </FieldGrid>
+            </Panel>
+          ) : (
+            <Panel title="Eligibility basis" bodyClassName="p-5">
+              <EmptyState
+                title="No analysis linked"
+                detail="Without an accepted laboratory analysis the eligible mass is zero, and this event cannot be approved."
+              />
+            </Panel>
+          )}
+
+          <Panel title="Audit trail" bodyClassName="p-0">
+            {record.audit.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="No recorded events"
+                  detail="Nothing has been recorded against this destruction event yet."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {record.audit.map((event) => (
+                  <li key={event.id} className="px-4 py-3">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {formatDateTime(event.occurredAt.toISOString())}
+                      </span>
+                      <span className="text-[13px] font-medium">{event.actorLabel}</span>
+                      <span className="font-mono text-[12px] text-muted-foreground">
+                        {event.action}
+                      </span>
+                    </div>
+                    {event.reason ? (
+                      <p className="mt-1 text-[12px] text-muted-foreground">
+                        {event.reason}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          {record.status === "draft" || record.status === "pending_certificate" ? (
+            roleHasPermission(role, "destruction.create") ? (
+              <CertificatePanel
+                destructionId={record.id}
+                eligible={record.eligible}
+                destroyed={record.destroyed}
+                certificateReference={record.certificateReference}
+                residual={record.residual}
+              />
+            ) : null
+          ) : null}
+
+          <ApprovalPanel
+            destructionId={record.id}
+            status={record.status}
+            canApprove={roleHasPermission(role, "destruction.approve")}
+            canLock={roleHasPermission(role, "destruction.lock")}
+            blockers={blockers}
+          />
+
+          <Panel title="Facility" bodyClassName="p-5">
+            <FieldGrid columns={2}>
+              <Field label="Name" className="col-span-2">
+                {record.facility?.facilityName ?? "—"}
               </Field>
-              <Field label="Destruction date">
-                {formatDate(destruction.destroyedAt)}
+              <Field label="Permit" mono>
+                {record.facility?.permitReference ?? "—"}
               </Field>
-              <Field label="Technology">{facility?.technology}</Field>
-              <Field label="Destruction efficiency" mono>
-                {destruction.destructionEfficiency}%
+              <Field label="Permit expiry">
+                {record.facility?.permitExpiry
+                  ? formatDate(record.facility.permitExpiry)
+                  : "—"}
               </Field>
-              <Field label="Facility DRE" mono>
-                {facility?.dre}%
+              <Field label="Technology" className="col-span-2">
+                {record.facility?.destructionTechnology ?? "—"}
               </Field>
-              <Field label="Source shipment" mono>
-                {shipment ? (
+              <Field label="DRE" mono>
+                {record.facility?.dre ? `${Number(record.facility.dre)}%` : "Not recorded"}
+              </Field>
+              <Field label="Validation">
+                {record.facility?.validationStatus ?? "—"}
+              </Field>
+            </FieldGrid>
+            <p className="mt-4 flex items-start gap-2 border-t pt-4 text-[11px] leading-relaxed text-muted-foreground">
+              <Flame className="mt-px size-3 shrink-0" strokeWidth={1.5} />
+              The permit is validated against the destruction date, not against today. A
+              permit that lapsed since does not invalidate a batch destroyed while it
+              was current.
+            </p>
+          </Panel>
+
+          <Panel title="Record" bodyClassName="p-5">
+            <FieldGrid columns={2}>
+              <Field label="Reference" mono>
+                {record.destructionReference}
+              </Field>
+              <Field label="Batch" mono>
+                {record.batchReference ?? "—"}
+              </Field>
+              <Field label="Certificate" mono className="col-span-2">
+                {record.certificateReference ?? "Not recorded"}
+              </Field>
+              <Field label="Residual" mono>
+                {formatKg(record.residual, true)} kg
+              </Field>
+              <Field label="Shipment">
+                {record.shipmentReference ? (
                   <Link
-                    href={`/dashboard/shipments/${shipment.reference}`}
+                    href={`/dashboard/shipments/${record.shipmentReference}`}
                     className="underline-offset-4 hover:underline"
                   >
-                    {shipment.reference}
+                    {record.shipmentReference}
                   </Link>
                 ) : (
                   "—"
                 )}
               </Field>
-              <Field label="Approved by">{destruction.approvedBy ?? "Not approved"}</Field>
-              <Field label="Locked at">
-                {destruction.lockedAt ? formatDateTime(destruction.lockedAt) : "—"}
-              </Field>
-              <Field label="Certificate" mono>
-                {destruction.certificateReference ?? (
-                  <span className="text-warning">Outstanding</span>
-                )}
-              </Field>
+              {record.approvedAt ? (
+                <Field label="Approved" className="col-span-2">
+                  {formatDateTime(record.approvedAt.toISOString())}
+                  {record.approvedByName ? ` · ${record.approvedByName}` : ""}
+                </Field>
+              ) : null}
             </FieldGrid>
           </Panel>
 
-          {/* Backward trace — the verifier's primary question */}
-          <Panel
-            title="Backward trace"
-            bodyClassName="p-4"
-            action={
-              <span className="text-[12px] text-muted-foreground">
-                {recoveries.length} contributing recoveries
-              </span>
-            }
-          >
-            {lineage.nodes.length > 1 && feedContainerId ? (
-              <LineageGraph
-                nodes={lineage.nodes}
-                edges={lineage.edges}
-                focusId={feedContainerId}
-              />
-            ) : (
-              <p className="py-8 text-center text-[13px] text-muted-foreground">
-                No material has been fed to this batch yet.
-              </p>
-            )}
+          <Panel title="Evidence" bodyClassName="p-4">
+            <EvidenceList items={record.evidence.map(fromEvidenceRow)} />
           </Panel>
-
-          {recoveries.length > 0 ? (
-            <Panel
-              title="Contributing recovery events"
-              bodyClassName="p-0"
-              action={
-                <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
-                  {formatKg(recoveries.reduce((a, r) => a + r.quantity, 0))} kg total
-                </span>
-              }
-            >
-              <div className="max-h-96 overflow-y-auto">
-                <table className="w-full text-[13px]">
-                  <thead className="sticky top-0 bg-card">
-                    <tr className="border-b">
-                      {["Recovery", "Date", "Technician", "Gas", "Quantity"].map(
-                        (heading, i) => (
-                          <th
-                            key={heading}
-                            className={`px-4 py-2.5 text-[11px] font-medium tracking-[0.04em] whitespace-nowrap text-muted-foreground uppercase ${
-                              i === 4 ? "text-right" : "text-left"
-                            }`}
-                          >
-                            {heading}
-                          </th>
-                        ),
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recoveries.map((recovery) => (
-                      <tr key={recovery.id} className="border-b last:border-b-0">
-                        <td className="px-4 py-2.5">
-                          <Link
-                            href={`/dashboard/recoveries/${recovery.reference}`}
-                            className="font-mono text-[12px] underline-offset-4 hover:underline"
-                          >
-                            {recovery.reference}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">
-                          {formatDate(recovery.recoveredAt)}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          {technicianName(recovery.technicianId)}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[12px]">
-                          {recovery.refrigerant}
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <Quantity
-                            value={recovery.quantity}
-                            className="font-mono text-[12px]"
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-4 lg:col-span-5">
-          <Panel title="Eligibility basis" bodyClassName="p-5">
-            {sample?.analysis ? (
-              <>
-                <FieldGrid columns={2}>
-                  <Field label="Sample" mono>
-                    <Link
-                      href={`/dashboard/samples/${sample.reference}`}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {sample.reference}
-                    </Link>
-                  </Field>
-                  <Field label="Report" mono>
-                    {sample.analysis.reportNumber}
-                  </Field>
-                  <Field label="Effective GWP" mono>
-                    {sample.analysis.effectiveGwp}
-                  </Field>
-                  <Field label="Eligible mass" mono>
-                    {sample.analysis.eligibleMassPercent}%
-                  </Field>
-                </FieldGrid>
-                <p className="mt-4 border-t pt-4 text-[11px] leading-relaxed text-muted-foreground">
-                  Eligible quantity is the feed quantity multiplied by the eligible
-                  mass fraction from the accepted laboratory analysis. Destroyed
-                  quantity cannot exceed it.
-                </p>
-              </>
-            ) : (
-              <p className="text-[13px] text-warning">
-                No accepted laboratory analysis is linked to this batch. Eligible
-                quantity cannot be determined and the batch cannot be approved.
-              </p>
-            )}
-          </Panel>
-
-          <Panel title="Facility" bodyClassName="p-5">
-            <FieldGrid columns={2}>
-              <Field label="Facility" className="col-span-2">
-                {facility?.name}
-              </Field>
-              <Field label="Permit" mono>
-                {facility?.permitReference}
-              </Field>
-              <Field label="Permit expiry">
-                {facility ? formatDate(facility.permitExpiry) : "—"}
-              </Field>
-              <Field label="Validation status">{facility?.validationStatus}</Field>
-              <Field label="Validated">
-                {facility ? formatDate(facility.validatedAt) : "—"}
-              </Field>
-            </FieldGrid>
-          </Panel>
-
-          <Panel title="Certificate & evidence" bodyClassName="p-4">
-            <EvidenceList items={evidence} />
-          </Panel>
-
-          {locked ? (
-            <div className="flex items-start gap-2.5 rounded-xl border bg-muted px-4 py-3">
-              <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
-              <p className="text-[12px] leading-relaxed text-muted-foreground">
-                This batch is locked. It cannot be edited directly — any correction
-                requires a controlled reversal that is itself recorded in the audit
-                trail.
-              </p>
-            </div>
-          ) : null}
         </div>
       </div>
     </Page>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  detail,
+  emphasis,
+}: {
+  label: string;
+  value: number;
+  detail: string;
+  emphasis?: boolean;
+}) {
+  return (
+    <div className="bg-card px-4 py-4">
+      <p className="text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
+        {label}
+      </p>
+      <p
+        className={
+          emphasis
+            ? "mt-2 font-mono text-[26px] leading-none font-medium tracking-tight tabular-nums"
+            : "mt-2 font-mono text-[26px] leading-none tracking-tight tabular-nums"
+        }
+      >
+        {formatKg(value)}
+        <span className="ml-1.5 text-[13px] font-normal text-muted-foreground">kg</span>
+      </p>
+      <p className="mt-2 text-[11px] text-muted-foreground">{detail}</p>
+    </div>
   );
 }

@@ -1,26 +1,411 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================================
+   CRYOLITH DESIGN SYSTEM
+   Visual language: precision-industrial instrumentation.
+   Colour is a signal, never decoration (UI/UX Spec §27).
+   ========================================================================= */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  --font-sans: var(--font-sans-ui);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono-ui);
+  --font-heading: var(--font-display);
+
+  /* --- Surface ladder. Panels nest by stepping up this scale, not by
+         stacking shadows on identical backgrounds. --------------------- */
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+
+  /* --- Brand accent. Deliberately NOT the success colour (spec §27). --- */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-muted: var(--brand-muted);
+
+  /* --- Operational status palette (spec §26) --------------------------- */
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-muted: var(--success-muted);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-muted: var(--warning-muted);
+  --color-critical: var(--critical);
+  --color-critical-foreground: var(--critical-foreground);
+  --color-critical-muted: var(--critical-muted);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-muted: var(--info-muted);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  /* --- Radius: tight on controls, generous on containers -------------- */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.72);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.45);
+  --radius-2xl: calc(var(--radius) * 1.95);
+  --radius-3xl: calc(var(--radius) * 2.6);
+  --radius-4xl: calc(var(--radius) * 3.4);
+
+  /* --- Motion: physical mass, never linear ---------------------------- */
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --radius: 0.7rem;
+
+  /* Cool neutral ground with a trace of chroma — a true grey reads cheap */
+  --background: oklch(0.985 0.0028 250);
+  --foreground: oklch(0.175 0.014 262);
+
+  --surface-1: oklch(1 0 0);
+  --surface-2: oklch(0.974 0.0035 250);
+  --surface-3: oklch(0.955 0.005 250);
+
+  --hairline: oklch(0.175 0.014 262 / 0.09);
+  --hairline-strong: oklch(0.175 0.014 262 / 0.16);
+
+  --card: var(--surface-1);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.225 0.026 262);
+  --primary-foreground: oklch(0.985 0.002 250);
+  --secondary: oklch(0.958 0.004 250);
+  --secondary-foreground: oklch(0.245 0.024 262);
+  --muted: oklch(0.962 0.004 250);
+  --muted-foreground: oklch(0.492 0.016 258);
+  --accent: oklch(0.948 0.006 250);
+  --accent-foreground: oklch(0.225 0.026 262);
+  --destructive: oklch(0.553 0.208 27);
+
+  --border: oklch(0.9 0.005 252);
+  --input: oklch(0.888 0.006 252);
+  --ring: oklch(0.62 0.098 214);
+
+  /* Cold-chain teal. Interaction, focus and identity — never "success". */
+  --brand: oklch(0.6 0.104 216);
+  --brand-foreground: oklch(0.41 0.082 220);
+  --brand-muted: oklch(0.955 0.026 214);
+
+  --success: oklch(0.565 0.126 156);
+  --success-foreground: oklch(0.325 0.075 156);
+  --success-muted: oklch(0.955 0.028 156);
+  --warning: oklch(0.705 0.148 72);
+  --warning-foreground: oklch(0.44 0.098 62);
+  --warning-muted: oklch(0.966 0.042 82);
+  --critical: oklch(0.556 0.206 25);
+  --critical-foreground: oklch(0.44 0.176 25);
+  --critical-muted: oklch(0.958 0.028 25);
+  --info: oklch(0.548 0.152 253);
+  --info-foreground: oklch(0.4 0.135 258);
+  --info-muted: oklch(0.958 0.026 253);
+
+  --chart-1: oklch(0.225 0.026 262);
+  --chart-2: oklch(0.42 0.058 240);
+  --chart-3: oklch(0.6 0.104 216);
+  --chart-4: oklch(0.74 0.06 220);
+  --chart-5: oklch(0.86 0.03 226);
+
+  --sidebar: oklch(0.968 0.004 250);
+  --sidebar-foreground: oklch(0.3 0.018 260);
+  --sidebar-primary: oklch(0.225 0.026 262);
+  --sidebar-primary-foreground: oklch(0.985 0.002 250);
+  --sidebar-accent: oklch(1 0 0);
+  --sidebar-accent-foreground: oklch(0.198 0.024 262);
+  --sidebar-border: oklch(0.898 0.005 252);
+  --sidebar-ring: oklch(0.62 0.098 214);
+
+  /* Layered ambient elevation. Never a single harsh drop shadow. */
+  --elevation-1:
+    0 1px 1px -0.5px oklch(0.2 0.02 262 / 0.05),
+    0 2px 4px -2px oklch(0.2 0.02 262 / 0.05);
+  --elevation-2:
+    0 1px 1px -0.5px oklch(0.2 0.02 262 / 0.05),
+    0 3px 6px -3px oklch(0.2 0.02 262 / 0.07),
+    0 8px 20px -8px oklch(0.2 0.02 262 / 0.09);
+  --elevation-3:
+    0 2px 4px -2px oklch(0.2 0.02 262 / 0.06),
+    0 8px 18px -8px oklch(0.2 0.02 262 / 0.1),
+    0 24px 48px -20px oklch(0.2 0.02 262 / 0.16);
+
+  /* Machined top-edge highlight on raised surfaces */
+  --bevel: inset 0 1px 0 oklch(1 0 0 / 0.75);
+  --bevel-strong: inset 0 1px 0 oklch(1 0 0 / 0.14);
+}
+
+.dark {
+  --background: oklch(0.158 0.012 264);
+  --foreground: oklch(0.955 0.003 250);
+
+  --surface-1: oklch(0.196 0.014 264);
+  --surface-2: oklch(0.224 0.015 264);
+  --surface-3: oklch(0.252 0.016 264);
+
+  --hairline: oklch(1 0 0 / 0.09);
+  --hairline-strong: oklch(1 0 0 / 0.16);
+
+  --card: var(--surface-1);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.222 0.015 264);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.945 0.004 250);
+  --primary-foreground: oklch(0.185 0.02 264);
+  --secondary: oklch(0.258 0.016 264);
+  --secondary-foreground: oklch(0.955 0.003 250);
+  --muted: oklch(0.248 0.014 264);
+  --muted-foreground: oklch(0.705 0.014 256);
+  --accent: oklch(0.278 0.018 264);
+  --accent-foreground: oklch(0.968 0.003 250);
+  --destructive: oklch(0.68 0.183 24);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.7 0.104 212);
+
+  --brand: oklch(0.732 0.108 210);
+  --brand-foreground: oklch(0.845 0.084 208);
+  --brand-muted: oklch(0.31 0.052 216);
+
+  --success: oklch(0.706 0.142 158);
+  --success-foreground: oklch(0.845 0.115 158);
+  --success-muted: oklch(0.305 0.056 158);
+  --warning: oklch(0.792 0.142 78);
+  --warning-foreground: oklch(0.878 0.125 84);
+  --warning-muted: oklch(0.325 0.06 68);
+  --critical: oklch(0.674 0.186 24);
+  --critical-foreground: oklch(0.812 0.128 24);
+  --critical-muted: oklch(0.312 0.08 24);
+  --info: oklch(0.688 0.145 252);
+  --info-foreground: oklch(0.828 0.108 252);
+  --info-muted: oklch(0.308 0.076 254);
+
+  --chart-1: oklch(0.945 0.004 250);
+  --chart-2: oklch(0.78 0.05 220);
+  --chart-3: oklch(0.732 0.108 210);
+  --chart-4: oklch(0.52 0.07 224);
+  --chart-5: oklch(0.372 0.04 240);
+
+  --sidebar: oklch(0.178 0.013 264);
+  --sidebar-foreground: oklch(0.888 0.005 250);
+  --sidebar-primary: oklch(0.945 0.004 250);
+  --sidebar-primary-foreground: oklch(0.185 0.02 264);
+  --sidebar-accent: oklch(0.256 0.017 264);
+  --sidebar-accent-foreground: oklch(0.972 0.003 250);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-ring: oklch(0.7 0.104 212);
+
+  --elevation-1:
+    0 1px 1px -0.5px oklch(0 0 0 / 0.3), 0 2px 4px -2px oklch(0 0 0 / 0.3);
+  --elevation-2:
+    0 1px 1px -0.5px oklch(0 0 0 / 0.3),
+    0 3px 6px -3px oklch(0 0 0 / 0.36),
+    0 8px 20px -8px oklch(0 0 0 / 0.44);
+  --elevation-3:
+    0 2px 4px -2px oklch(0 0 0 / 0.36),
+    0 8px 18px -8px oklch(0 0 0 / 0.44),
+    0 24px 48px -20px oklch(0 0 0 / 0.6);
+
+  --bevel: inset 0 1px 0 oklch(1 0 0 / 0.06);
+  --bevel-strong: inset 0 1px 0 oklch(1 0 0 / 0.1);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans-ui), ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: "ss01", "cv01";
+    letter-spacing: -0.006em;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Display face carries every heading, with optical tracking that tightens
+     as size increases — the single biggest tell between a designed page and
+     a default one. */
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: "ss03";
+  }
+
+  h1 {
+    letter-spacing: -0.032em;
+  }
+  h2 {
+    letter-spacing: -0.026em;
+  }
+  h3,
+  h4 {
+    letter-spacing: -0.018em;
+  }
+
+  /* Every quantity in this product is a measurement — align the digits. */
+  table,
+  [data-numeric],
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One focus treatment across the whole product: a brand-tinted halo that
+     sits outside the control rather than shifting its border. */
+  :focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow:
+      0 0 0 2px var(--background),
+      0 0 0 4px color-mix(in oklch, var(--ring) 62%, transparent);
+    border-radius: var(--radius-md);
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--brand) 26%, transparent);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ============================================================================
+   UTILITIES
+   ========================================================================= */
+
+@utility eyebrow {
+  @apply font-mono text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase;
+}
+
+/** Raised panel: hairline + bevel + layered ambient shadow. */
+@utility surface {
+  background-color: var(--surface-1);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--elevation-1), var(--bevel);
+}
+
+/** Recessed well — inputs, code blocks, inset readouts. */
+@utility well {
+  background-color: var(--surface-2);
+  border: 1px solid var(--hairline);
+  box-shadow: inset 0 1px 2px oklch(0.2 0.02 262 / 0.045);
+}
+
+@utility elev-1 {
+  box-shadow: var(--elevation-1), var(--bevel);
+}
+@utility elev-2 {
+  box-shadow: var(--elevation-2), var(--bevel);
+}
+@utility elev-3 {
+  box-shadow: var(--elevation-3), var(--bevel);
+}
+
+/* Engineering grid — surveyor's paper, used behind hero + empty states */
+@utility grid-field {
+  background-image: linear-gradient(
+      to right,
+      color-mix(in oklch, currentColor 8%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, currentColor 8%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 56px 56px;
+}
+
+/* Fixed film-grain overlay. Fixed + pointer-events-none per perf guardrails. */
+@utility grain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer utilities {
+  /* Scroll-reveal primitive. Transform + opacity only — never layout props. */
+  .reveal {
+    opacity: 0;
+    transform: translate3d(0, 2.5rem, 0);
+    filter: blur(6px);
+    transition:
+      opacity 900ms var(--ease-spring),
+      transform 900ms var(--ease-spring),
+      filter 900ms var(--ease-spring);
+  }
+  .reveal[data-visible="true"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reveal {
+      opacity: 1;
+      transform: none;
+      filter: none;
+      transition: none;
+    }
+  }
+}
+
+/* React Flow surface — inherit product tokens rather than library defaults */
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__edge-path {
+  stroke: var(--hairline-strong);
+}
+.react-flow__handle {
+  opacity: 0;
 }

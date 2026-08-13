@@ -1,2 +1,12 @@
+# Not a workspace — pnpm 10+ uses this file for settings.
+#
+# `allowBuilds` is an allow-list of dependencies permitted to run install
+# scripts. pnpm fails the install outright when a package wants to run one that
+# is not listed, which is the behaviour you want: a postinstall script is
+# arbitrary code execution at dependency-install time, so each one is named
+# deliberately rather than enabled wholesale.
 allowBuilds:
   esbuild: true
+  # Native resolver used by eslint-import-resolver; ships prebuilt binaries and
+  # selects the right one on install.
+  unrs-resolver: true

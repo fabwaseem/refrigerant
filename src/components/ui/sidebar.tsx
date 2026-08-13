@@ -474,19 +474,43 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
   )
 }
 
+/**
+ * Nav items read as a rail: a brand marker slides in on the active item and
+ * the row lifts onto its own surface, rather than the flat grey fill that
+ * every default sidebar ships with.
+ */
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  [
+    "peer/menu-button group/menu-button relative flex w-full items-center gap-2.5 overflow-hidden",
+    "rounded-md px-2.5 py-2 text-left text-[13px] text-sidebar-foreground/75",
+    "outline-hidden transition-[background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+    "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
+    "group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2!",
+    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+    "disabled:pointer-events-none disabled:opacity-50",
+    "aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    "data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground",
+    // Active: raised surface + brand marker on the leading edge
+    "data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground",
+    "data-active:shadow-[var(--elevation-1),var(--bevel)]",
+    "before:absolute before:top-1/2 before:left-0 before:h-4 before:w-[2.5px] before:-translate-y-1/2 before:rounded-r-full before:bg-brand",
+    "before:scale-y-0 before:opacity-0 before:transition-[transform,opacity] before:duration-300 before:ease-[cubic-bezier(0.32,0.72,0,1)]",
+    "data-active:before:scale-y-100 data-active:before:opacity-100",
+    "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:transition-colors",
+    "data-active:[&_svg]:text-brand",
+    "[&>span:last-child]:truncate",
+  ].join(" "),
   {
     variants: {
       variant: {
-        default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        default: "",
         outline:
-          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
+          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
       },
       size: {
-        default: "h-8 text-sm",
-        sm: "h-7 text-xs",
-        lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
+        default: "h-9",
+        sm: "h-8 text-[12px]",
+        lg: "h-12 group-data-[collapsible=icon]:p-0!",
       },
     },
     defaultVariants: {

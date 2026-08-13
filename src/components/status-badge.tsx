@@ -68,7 +68,8 @@ export function statusTone(status: string): StatusTone {
 const TONE_CLASS: Record<StatusTone, string> = {
   success:
     "bg-success-muted text-success-foreground ring-success/25 dark:text-success",
-  neutral: "bg-muted text-muted-foreground ring-border",
+  neutral:
+    "bg-surface-2 text-muted-foreground ring-[var(--hairline-strong)]",
   warning:
     "bg-warning-muted text-warning-foreground ring-warning/30 dark:text-warning",
   critical:
@@ -99,7 +100,8 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full py-[3px] pr-2.5 text-[11px] leading-none font-medium whitespace-nowrap ring-1 ring-inset",
+        dot ? "pl-2" : "pl-2.5",
         TONE_CLASS[resolved],
         className,
       )}
@@ -107,7 +109,14 @@ export function StatusBadge({
       {dot ? (
         <span
           aria-hidden
-          className={cn("size-1.5 rounded-full", DOT_CLASS[resolved])}
+          className={cn(
+            "size-1.5 shrink-0 rounded-full ring-2",
+            DOT_CLASS[resolved],
+            resolved === "success" && "ring-success/20",
+            resolved === "warning" && "ring-warning/20",
+            resolved === "critical" && "ring-critical/20",
+            resolved === "neutral" && "ring-transparent",
+          )}
         />
       ) : null}
       {status}

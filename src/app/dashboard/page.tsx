@@ -13,6 +13,8 @@ import {
   PageHeader,
   Panel,
   LinkButton,
+  Metric,
+  MetricRow,
 } from "@/components/dashboard/page-shell";
 import { MaterialFlow } from "@/components/dashboard/material-flow";
 import { StatusBadge, SeverityBadge } from "@/components/status-badge";
@@ -102,19 +104,23 @@ export default function DashboardPage() {
       />
 
       {/* ---------------- Primary operational metrics (spec §4.2) ------------- */}
-      <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-5">
-        <Metric label="Recovered" value={TOTAL_RECOVERED} />
-        <Metric label="In inventory" value={TOTAL_IN_INVENTORY} />
-        <Metric label="In transit" value={TOTAL_IN_TRANSIT} />
-        <Metric label="Destroyed" value={TOTAL_DESTROYED} tone="success" />
+      <MetricRow className="mb-5 grid-cols-2 lg:grid-cols-5">
+        <Metric label="Recovered" value={formatKg(TOTAL_RECOVERED)} />
+        <Metric label="In inventory" value={formatKg(TOTAL_IN_INVENTORY)} />
+        <Metric label="In transit" value={formatKg(TOTAL_IN_TRANSIT)} />
+        <Metric
+          label="Destroyed"
+          value={formatKg(TOTAL_DESTROYED)}
+          tone="success"
+        />
         <Metric
           label="Unreconciled"
-          value={TOTAL_UNRECONCILED}
+          value={formatKg(TOTAL_UNRECONCILED)}
           tone={TOTAL_UNRECONCILED > 0 ? "critical" : "default"}
           href="/dashboard/mass-balance"
           className="col-span-2 lg:col-span-1"
         />
-      </div>
+      </MetricRow>
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* ---------------- Material flow ---------------- */}
@@ -338,55 +344,6 @@ export default function DashboardPage() {
 }
 
 /* -------------------------------------------------------------------------- */
-
-function Metric({
-  label,
-  value,
-  tone = "default",
-  href,
-  className,
-}: {
-  label: string;
-  value: number;
-  tone?: "default" | "success" | "critical";
-  href?: string;
-  className?: string;
-}) {
-  const body = (
-    <>
-      <p className="text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p
-        className={cn(
-          "mt-2 font-mono text-[26px] leading-none tracking-tight tabular-nums",
-          tone === "success" && "text-success",
-          tone === "critical" && "text-critical",
-        )}
-      >
-        {formatKg(value)}
-        <span className="ml-1.5 text-[13px] font-normal text-muted-foreground">
-          kg
-        </span>
-      </p>
-    </>
-  );
-
-  return (
-    <div className={cn("bg-card", className)}>
-      {href ? (
-        <Link
-          href={href}
-          className="block px-4 py-4 transition-colors duration-200 hover:bg-accent/50"
-        >
-          {body}
-        </Link>
-      ) : (
-        <div className="px-4 py-4">{body}</div>
-      )}
-    </div>
-  );
-}
 
 function formatPeriod() {
   const start = new Date(CURRENT_PERIOD.periodStart);

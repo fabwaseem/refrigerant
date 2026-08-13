@@ -12,7 +12,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
       className={cn(
         "peer relative flex size-[18px] shrink-0 items-center justify-center",
         "rounded-[5px] border border-[var(--hairline-strong)] bg-surface-2",
-        "shadow-[inset_0_1px_2px_oklch(0.2_0.02_262/0.06)]",
+        "shadow-[var(--inset-well)]",
         "transition-[background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]",
         "outline-none",
         // Expand the hit target well past the 18px box for touch

@@ -27,7 +27,7 @@ function Tabs({
 const tabsListVariants = cva(
   [
     "group/tabs-list inline-flex w-fit items-center justify-center gap-0.5",
-    "rounded-[--radius-lg] p-1 text-muted-foreground",
+    "rounded-lg p-1 text-muted-foreground",
     "group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
     "data-[variant=line]:rounded-none",
   ].join(" "),
@@ -35,7 +35,7 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         default:
-          "border border-[var(--hairline)] bg-surface-2 shadow-[inset_0_1px_2px_oklch(0.2_0.02_262/0.04)]",
+          "border border-[var(--hairline)] bg-surface-2 shadow-[var(--inset-well)]",
         line: "gap-4 border-0 bg-transparent p-0 shadow-none",
       },
     },
@@ -64,7 +64,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       data-slot="tabs-trigger"
       className={cn(
         "relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap",
-        "rounded-[--radius-md] border border-transparent px-3 py-1.5",
+        "rounded-md border border-transparent px-3 py-1.5",
         "text-[13px] font-medium text-muted-foreground",
         "transition-[color,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
         "outline-none hover:text-foreground",

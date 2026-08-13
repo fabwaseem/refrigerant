@@ -148,7 +148,7 @@ export function DataTable<T extends object>({
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder={searchPlaceholder}
-            className="h-9 pl-9 text-[13px]"
+            className="pl-9"
           />
         </div>
 
@@ -159,8 +159,7 @@ export function DataTable<T extends object>({
         {activeFilters > 0 ? (
           <Button
             variant="ghost"
-            size="sm"
-            className="h-9 gap-1.5 text-[13px]"
+            size="default"
             onClick={() => {
               setColumnFilters([]);
               setGlobalFilter("");
@@ -177,8 +176,7 @@ export function DataTable<T extends object>({
           </span>
           <Button
             variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 text-[13px]"
+            size="default"
             onClick={exportCsv}
           >
             <Download className="size-3.5" strokeWidth={1.5} />
@@ -188,7 +186,7 @@ export function DataTable<T extends object>({
       </div>
 
       {/* ---------------- Table ---------------- */}
-      <div className="min-w-0 overflow-x-auto rounded-xl border bg-card">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface-1 shadow-[var(--elevation-1),var(--bevel)]">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -206,7 +204,6 @@ export function DataTable<T extends object>({
                     <TableHead
                       key={header.id}
                       className={cn(
-                        "h-9 px-3 text-[11px] font-medium tracking-[0.04em] whitespace-nowrap text-muted-foreground uppercase",
                         align === "right" && "text-right",
                         align === "center" && "text-center",
                       )}
@@ -286,7 +283,6 @@ export function DataTable<T extends object>({
                         <TableCell
                           key={cell.id}
                           className={cn(
-                            "px-3 py-2.5 text-[13px] whitespace-nowrap",
                             align === "right" && "text-right",
                             align === "center" && "text-center",
                           )}
@@ -314,7 +310,6 @@ export function DataTable<T extends object>({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1 text-[13px]"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
             >
@@ -324,7 +319,6 @@ export function DataTable<T extends object>({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1 text-[13px]"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
             >
@@ -361,7 +355,7 @@ function FacetFilter<T>({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="outline" size="sm" className="h-9 gap-1.5 text-[13px]" />
+          <Button variant="outline" size="default" />
         }
       >
         <ListFilter className="size-3.5" strokeWidth={1.5} />

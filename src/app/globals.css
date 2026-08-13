@@ -173,6 +173,13 @@
   /* Machined top-edge highlight on raised surfaces */
   --bevel: inset 0 1px 0 oklch(1 0 0 / 0.75);
   --bevel-strong: inset 0 1px 0 oklch(1 0 0 / 0.14);
+
+  /* Recessed shadows and focus halos are tokens rather than inline arbitrary
+     values — Tailwind cannot parse a `/` alpha inside an arbitrary oklch(). */
+  --inset-well: inset 0 1px 2px oklch(0.2 0.02 262 / 0.05);
+  --inset-well-soft: inset 0 1px 2px oklch(0.2 0.02 262 / 0.03);
+  --focus-brand: 0 0 0 3px oklch(0.6 0.104 216 / 0.18);
+  --focus-critical: 0 0 0 3px oklch(0.556 0.206 25 / 0.15);
 }
 
 .dark {
@@ -250,6 +257,11 @@
 
   --bevel: inset 0 1px 0 oklch(1 0 0 / 0.06);
   --bevel-strong: inset 0 1px 0 oklch(1 0 0 / 0.1);
+
+  --inset-well: inset 0 1px 2px oklch(0 0 0 / 0.25);
+  --inset-well-soft: inset 0 1px 2px oklch(0 0 0 / 0.16);
+  --focus-brand: 0 0 0 3px oklch(0.732 0.108 210 / 0.22);
+  --focus-critical: 0 0 0 3px oklch(0.674 0.186 24 / 0.2);
 }
 
 @layer base {

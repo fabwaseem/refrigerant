@@ -72,26 +72,67 @@ loss, and exceptions referencing recovery IDs outside the generated range.
 
 ---
 
-## Design direction
+## Design system
 
-The two source documents pull in opposite directions, and the split is deliberate:
+Nothing here is stock shadcn. The primitives were kept for their behaviour and accessibility;
+their entire visual layer was replaced. The system lives in
+[`globals.css`](src/app/globals.css).
 
-| Surface | Treatment |
-|---|---|
-| Landing, auth | Full agency treatment — deep-black canvas, editorial split, double-bezel cards, spring motion |
-| Dashboard | **Precision-industrial.** Dense tables, tabular numerals, hairline rules, colour strictly as signal |
+### Type
 
-The UI/UX spec (§2.1) explicitly bans decorative gradients, oversized KPI widgets and
-generic startup dashboards. Inside the product, "premium" means legibility of quantity and
-state — not ornament.
+| Role | Face | Where |
+|---|---|---|
+| Display | **Urbanist** | Every heading, with optical tracking that tightens as size grows (−0.018em → −0.032em) |
+| Interface | **DM Sans** | Body and controls — holds up at the 11–13px this product lives at |
+| Measurement | **DM Mono** | Every quantity, reference, column header and eyebrow |
+
+Putting identifiers and masses in mono is a functional choice, not a stylistic one: this
+product is read in columns, and tabular figures make a wrong number look wrong.
+
+### Surface model
+
+Depth comes from a **surface ladder** (`--surface-1/2/3`) plus hairlines, not from stacking
+shadows on identical greys:
+
+- **Raised** (panels, active tabs, primary buttons) — hairline border, lit top bevel
+  (`--bevel`), and a *layered* ambient shadow (`--elevation-1/2/3`, three stops each). No
+  single harsh `shadow-md` anywhere.
+- **Recessed** (inputs, selects, tab tracks, textareas) — stepped-down surface with an inner
+  shadow, so a field reads as something you put a value *into*.
+- **Radius** is a deliberate scale off `--radius: 0.7rem` — 8px on controls, 16px on panels.
+
+### Colour
+
+A cold-chain **teal accent** (`--brand`) carries interaction, focus and identity — deliberately
+distinct from the success green, because spec §27 forbids using the brand colour as a synonym
+for success. It appears as the sidebar's active-item marker, the focus halo, checkbox fill and
+table row marker.
+
+Everything else obeys the operational palette: success / warning / critical / info, used only
+as signal.
+
+### Other invariants
 
 - **Status vocabulary** is centralised in [`status-badge.tsx`](src/components/status-badge.tsx).
   Spec §26 requires one status language across all modules; registering every status in one map
   makes that mechanically enforceable.
 - **Quantities** are formatted in exactly one place ([`format.ts`](src/lib/format.ts)) and always
   carry their unit.
-- **Motion** is transform/opacity only, with custom easing; scroll reveals use `IntersectionObserver`
-  and honour `prefers-reduced-motion`.
+- **Motion** is transform/opacity only on a single spring curve
+  (`cubic-bezier(0.32, 0.72, 0, 1)`); scroll reveals use `IntersectionObserver` and honour
+  `prefers-reduced-motion`.
+- **Focus** is one treatment product-wide: a brand-tinted halo offset outside the control, so
+  it never shifts layout.
+
+The landing and auth pages run the same system inverted onto a near-black canvas with an
+editorial split and double-bezel cards. Inside the dashboard, "premium" means legibility of
+quantity and state — the UI/UX spec (§2.1) explicitly bans decorative gradients, oversized KPI
+widgets and generic startup dashboards.
+
+> **Tailwind v4 note:** `rounded-[--radius-md]` is *not* valid arbitrary-value syntax — it
+> silently computes to `0px`. Use the theme scale (`rounded-md`). Likewise, an `oklch()` with a
+> `/` alpha inside an arbitrary shadow fails to parse; those are declared as tokens
+> (`--inset-well`, `--focus-brand`) and referenced with `shadow-[var(--…)]`.
 
 ---
 

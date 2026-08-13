@@ -27,7 +27,8 @@
     "db:pilot": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/pilot.ts",
     "preflight": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/preflight.ts",
     "db:clean-tests": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/clean-tests.ts",
-    "test:phase8": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase8.ts"
+    "test:phase8": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase8.ts",
+    "db:create-admin": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/create-admin.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -70,5 +71,8 @@
     "tsx": "^4.23.12",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@11.13.0"
+  "packageManager": "pnpm@11.13.0",
+  "engines": {
+    "node": ">=22.0.0"
+  }
 }

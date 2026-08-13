@@ -230,7 +230,8 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 1 | Schema, migrations, auth, RBAC, audit, evidence storage | ✅ done — 28 tests |
 | 2 | Ledger posting primitive, recovery service | ✅ done — 25 tests |
 | 2 | Auth, RBAC and recovery screens wired to the database | ✅ done |
-| 3 | Inventory, receipt, transfer/consolidation, lineage engine | ⬜ next |
+| 3 | Inventory, receipt, transfer/consolidation, split, lineage engine | ✅ done — 29 tests |
+| 3 | Container & movement screens wired to the database | ⬜ next |
 | 4 | Sampling & laboratory | ⬜ |
 | 5 | Shipment & destruction | ⬜ |
 | 6 | Mass balance & exceptions | ⬜ |
@@ -238,7 +239,7 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 8 | Hardening & pilot | ⬜ |
 
 ```bash
-pnpm test:all         # Phase 1 (28) + Phase 2 (25), against the real database
+pnpm test:all         # Phase 1 (28) + Phase 2 (25) + Phase 3 (29), real database
 pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
 
@@ -257,6 +258,51 @@ inserted rows directly would prove nothing about whether the workflow works.
 - reporting periods cannot overlap within a project (GiST EXCLUDE)
 - `container_balance()`, `project_unaccounted_mass()` and `container_lineage_upstream()`
   compute in SQL `numeric`
+
+### Where reconciliation lives
+
+The ledger primitive **cannot express an unbalanced event** — a movement line debits its
+source `quantity + loss` and credits its destination `quantity`, so inputs always equal
+outputs plus losses by construction. There is nothing to validate there.
+
+Reconciliation therefore lives in `src/server/movements.ts`, because only there do two
+independent measurements exist: what the operator says left the sources, and what the
+destination scale actually read. The gap between them is apportioned back across the
+sources by mass fraction, so a shortfall is each cylinder's own share rather than all of
+it landing on the first one.
+
+Severity comes from how far the variance exceeds the *configured* tolerance:
+
+| Variance | Severity | Effect |
+|---|---|---|
+| ≤ T | informational | recorded as loss, no exception |
+| ≤ 2T | warning | exception raised, period may still lock |
+| ≤ 5T | material | exception raised, **blocks period lock** |
+| > 5T | blocking | **transaction refused** |
+
+The multipliers are themselves columns in `project_config`. Plan §9.4 is explicit that a
+single universal percentage must not be hard-coded.
+
+### Lineage
+
+The ledger **is** the graph — no denormalised lineage table exists, because a second
+structure can drift from the movement rows and then the two disagree with no tiebreaker.
+
+Backward trace apportions by mass fraction: draw 8 kg from a tank filled 40/60 from two
+cylinders and it attributes 3.2 kg and 4.8 kg, not 8 kg of whichever arrived first.
+
+That proportional split is an **assumption, not a measurement** — real refrigerant is not
+perfectly mixed. It is why laboratory analysis of the destroyed batch supersedes it for
+eligibility, and why apportioned composition is labelled SOURCE-DECLARED in the UI.
+
+### A note on the test teardown
+
+Teardown bypasses the append-only guards using `SET session_replication_role = replica`,
+which is **session-scoped**. `ALTER TABLE ... DISABLE TRIGGER` would remove them from the
+whole database, so a concurrently running suite would watch its own append-only
+assertions pass when they should fail. That is not hypothetical — it produced one
+spurious failure before the change. `pnpm test:db` and `pnpm test:phase3` now pass when
+run in parallel.
 
 ### Two decisions worth knowing
 

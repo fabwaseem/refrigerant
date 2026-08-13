@@ -617,9 +617,17 @@ async function main() {
      compromised session would not. */
   await rm(storageRoot, { recursive: true, force: true });
 
-  await db.execute(sql`ALTER TABLE audit_event DISABLE TRIGGER audit_event_no_update`);
-  await db.execute(sql`ALTER TABLE material_event DISABLE TRIGGER material_event_guard`);
-  await db.execute(sql`ALTER TABLE material_movement DISABLE TRIGGER material_movement_guard`);
+  /*
+   * Teardown must bypass the append-only guards — which is the point of them, and is
+   * asserted above.
+   *
+   * `session_replication_role = replica` suppresses triggers for THIS SESSION only.
+   * `ALTER TABLE ... DISABLE TRIGGER` would take the guards off the whole database,
+   * so a concurrently running suite would see its append-only assertions pass when
+   * they should fail. That is not hypothetical: it produced exactly one spurious
+   * failure before this was changed.
+   */
+  await db.execute(sql`SET session_replication_role = replica`);
 
   await db.execute(sql`DELETE FROM audit_event WHERE project_id = ${proj.id}`);
   await db.execute(
@@ -627,9 +635,7 @@ async function main() {
   );
   await db.execute(sql`DELETE FROM material_event WHERE project_id = ${proj.id}`);
 
-  await db.execute(sql`ALTER TABLE audit_event ENABLE TRIGGER audit_event_no_update`);
-  await db.execute(sql`ALTER TABLE material_event ENABLE TRIGGER material_event_guard`);
-  await db.execute(sql`ALTER TABLE material_movement ENABLE TRIGGER material_movement_guard`);
+  await db.execute(sql`SET session_replication_role = DEFAULT`);
   await db.execute(sql`DELETE FROM reporting_period WHERE project_id IN (${proj.id}, ${otherProj.id})`);
   await db.execute(sql`DELETE FROM container WHERE project_id = ${proj.id}`);
   await db.execute(sql`DELETE FROM project_member WHERE project_id = ${proj.id}`);

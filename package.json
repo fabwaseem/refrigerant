@@ -17,8 +17,9 @@
     "db:reset": "tsx --env-file=.env.local src/db/reset.ts",
     "test:db": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/run.ts",
     "test:phase2": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase2.ts",
-    "test:all": "pnpm test:db && pnpm test:phase2",
-    "demo:recovery": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/demo-recovery.ts"
+    "test:all": "pnpm test:db && pnpm test:phase2 && pnpm test:phase3",
+    "demo:recovery": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/demo-recovery.ts",
+    "test:phase3": "tsx --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/tests/phase3.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

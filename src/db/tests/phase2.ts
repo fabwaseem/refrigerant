@@ -582,9 +582,17 @@ async function main() {
   });
 
   /* ---------------- cleanup ---------------- */
-  await db.execute(sql`ALTER TABLE audit_event DISABLE TRIGGER audit_event_no_update`);
-  await db.execute(sql`ALTER TABLE material_event DISABLE TRIGGER material_event_guard`);
-  await db.execute(sql`ALTER TABLE material_movement DISABLE TRIGGER material_movement_guard`);
+  /*
+   * Teardown must bypass the append-only guards — which is the point of them, and is
+   * asserted above.
+   *
+   * `session_replication_role = replica` suppresses triggers for THIS SESSION only.
+   * `ALTER TABLE ... DISABLE TRIGGER` would take the guards off the whole database,
+   * so a concurrently running suite would see its append-only assertions pass when
+   * they should fail. That is not hypothetical: it produced exactly one spurious
+   * failure before this was changed.
+   */
+  await db.execute(sql`SET session_replication_role = replica`);
 
   const projects = sql`SELECT id FROM project WHERE project_code LIKE ${`P2-%${suffix}`} OR project_code = ${`P2-${suffix}`}`;
   await db.execute(sql`DELETE FROM audit_event WHERE project_id IN (${projects})`);
@@ -605,9 +613,7 @@ async function main() {
   await db.execute(sql`DELETE FROM "user" WHERE id IN (${techUser.id}, ${pmUser.id})`);
   await db.execute(sql`DELETE FROM organisation WHERE id = ${org.id}`);
 
-  await db.execute(sql`ALTER TABLE audit_event ENABLE TRIGGER audit_event_no_update`);
-  await db.execute(sql`ALTER TABLE material_event ENABLE TRIGGER material_event_guard`);
-  await db.execute(sql`ALTER TABLE material_movement ENABLE TRIGGER material_movement_guard`);
+  await db.execute(sql`SET session_replication_role = DEFAULT`);
 
   console.log("\n" + "=".repeat(44));
   console.log(`${passed} passed, ${failed} failed\n`);

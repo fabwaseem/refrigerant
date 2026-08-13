@@ -2,11 +2,11 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "NIXPACKS",
-    "buildCommand": "pnpm build"
+    "buildCommand": "npx --yes pnpm@11.13.0 build"
   },
   "deploy": {
-    "startCommand": "pnpm start",
-    "preDeployCommand": ["pnpm db:migrate"],
+    "startCommand": "npx --yes pnpm@11.13.0 start",
+    "preDeployCommand": ["npx --yes pnpm@11.13.0 db:migrate"],
     "healthcheckPath": "/",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

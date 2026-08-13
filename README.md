@@ -339,6 +339,66 @@ the dashboard home and the admin screens. Phase 8 is the last pass.
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
 
+## Deployment (Railway)
+
+The app runs as one service alongside Railway's managed PostgreSQL.
+
+| | |
+|---|---|
+| Project | `cryolith` |
+| App service | `cryolith-app`, deployed from `fabwaseem/refrigerant` on `main` |
+| Database | `Postgres-S3M4` — managed PostgreSQL 18, persistent volume at `/var/lib/postgresql/data` |
+| Evidence volume | mounted at `/data`; `STORAGE_LOCAL_ROOT=/data/storage` |
+| URL | https://cryolith-app-production.up.railway.app |
+
+`railway.json` holds the build and deploy configuration. The important line is the
+pre-deploy step:
+
+```json
+"preDeployCommand": ["pnpm db:migrate"]
+```
+
+That applies the Drizzle migrations **and** the hand-written guard SQL — triggers,
+the EXCLUDE constraint, and the derivation functions — before the new version serves
+traffic. A deploy that reached users before its guards were attached would leave a
+window in which the ledger was mutable.
+
+### Why the two volumes matter
+
+Neither is optional. The database volume is obvious. The `/data` one is less so: evidence
+files live on the filesystem behind the S3-shaped storage interface, and a container
+filesystem is discarded on every redeploy. Without it the first redeploy would silently
+empty the evidence store, and the verification package would start reporting `missing`
+for files whose checksums are still on record — which is exactly the failure the package
+is designed to detect, caused by the deployment rather than by anyone tampering.
+
+### Build note
+
+Nixpacks pins `corepack@0.24.1`, which cannot launch pnpm 11 under Node 24 — the install
+step dies with `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING`. The service therefore sets:
+
+```
+NIXPACKS_INSTALL_CMD = npm install -g pnpm@11.13.0 && pnpm install --frozen-lockfile
+```
+
+which installs pnpm directly and skips the corepack shim. Downgrading `packageManager`
+to pnpm 9 would also work, but pinning the version the repo is actually developed against
+is worth one environment variable.
+
+### The first administrator
+
+A fresh deployment has a schema and no way in. On the app service:
+
+```bash
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='<generated>' pnpm db:create-admin
+```
+
+The password is read from the environment and never generated, defaulted, printed or
+logged — a generated password has to be shown somewhere to be usable, and on a hosted
+deployment "somewhere" means the build log, which is retained. Generate one with
+`openssl rand -base64 24`. The script is idempotent: run again and it grants admin on any
+new project without touching the existing password.
+
 ## Before a pilot
 
 Run `pnpm preflight`. It checks the things that are correct in the code and wrong in the

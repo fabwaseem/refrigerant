@@ -235,11 +235,11 @@ rather than this code — but it has not been confirmed in a real browser. **Ple
 | 4 | Sampling, laboratory analysis & QA, screens wired | ✅ done — 26 tests |
 | 5 | Shipment, destruction, approval & lock, screens wired | ✅ done — 24 tests |
 | 6 | Mass balance, exceptions, period close & lock, screens wired | ✅ done — 26 tests |
-| 7 | Reports & verifier experience | ⬜ next |
-| 8 | Hardening & pilot | ⬜ |
+| 7 | Reports, verification package, chain of custody | ✅ done — 18 tests |
+| 8 | Hardening & pilot | ⬜ next |
 
 ```bash
-pnpm test:all         # Phases 1–6: 28 + 25 + 34 + 26 + 24 + 26, real database
+pnpm test:all         # Phases 1–7: 28 + 25 + 34 + 26 + 24 + 26 + 18, real database
 pnpm demo:recovery    # drives one recovery through the real workflow end to end
 ```
 
@@ -327,18 +327,18 @@ register, movement detail, and the transfer builder, which now posts through
 custody, laboratory result entry and quality review. Phase 5 adds the shipment
 register, consignment and weigh-in, the destruction register, certificate entry,
 approval and lock. Phase 6 adds the mass-balance statement, the exception queue and
-its resolution workflow, and reporting-period readiness, lock and unlock.
+its resolution workflow, and reporting-period readiness, lock and unlock. Phase 7 adds
+the chain-of-custody walk, the register exports and the verification package.
 
-**Still reading `src/lib/data.ts`** (the in-memory seeded module): evidence, chain of
-custody, reports and the admin screens. Each gets repointed as its phase lands —
-Phase 7 takes reports and the verifier experience next.
+**Still reading `src/lib/data.ts`** (the in-memory seeded module): the evidence index,
+the dashboard home and the admin screens. Phase 8 is the last pass.
 
 The recovery register renders an empty state until a recovery exists, because the
 Phase 1 seed deliberately creates none. Run `pnpm demo:recovery` for a populated view.
 
 ## Not yet built
 
-1. **Phases 7–8** as above.
+1. **Phase 8** as above.
 3. **Real exports** — the `DataTable` CSV export works; the report and
    verification-package buttons on `/dashboard/reports` are not wired.
 4. **QR generation and scanning**; offline capture queue.

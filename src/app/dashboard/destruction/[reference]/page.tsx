@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Flame } from "lucide-react";
+import { ArrowUpRight, Flame } from "lucide-react";
 import {
   Page,
   PageHeader,
@@ -9,6 +9,7 @@ import {
   Field,
   FieldGrid,
   EmptyState,
+  LinkButton,
 } from "@/components/dashboard/page-shell";
 import { StatusBadge } from "@/components/status-badge";
 import { Quantity } from "@/components/quantity";
@@ -67,6 +68,17 @@ export default async function DestructionDetailPage({
         backLabel="Destruction"
         title={`Destruction ${record.destructionReference}`}
         status={<StatusBadge status={humanise(record.status)} />}
+        actions={
+          /* The verifier's entry point (workflow W10) — one click from a batch to
+             every recovery that fed it. */
+          <LinkButton
+            href={`/dashboard/chain-of-custody?batch=${record.destructionReference}`}
+            variant="outline"
+          >
+            <ArrowUpRight className="size-3.5" strokeWidth={1.5} />
+            View chain of custody
+          </LinkButton>
+        }
         meta={
           <>
             {record.facility?.facilityName ?? "—"} ·{" "}

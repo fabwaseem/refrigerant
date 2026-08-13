@@ -29,8 +29,16 @@ export type LineageEdgeRow = {
   recoveryEventId: string | null;
 };
 
-/** Every posted movement line for a project, ordered in time. */
-async function loadEdges(projectId: string): Promise<LineageEdgeRow[]> {
+/**
+ * Every posted movement line for a project, ordered in time.
+ *
+ * `asOf` matters for tracing something that has already left: a destroyed batch is
+ * traced from the moment it was fed, and edges after that instant describe a state the
+ * material was never in.
+ */
+async function loadEdges(projectId: string, asOf?: Date): Promise<LineageEdgeRow[]> {
+  const cutoff = asOf ? asOf.toISOString() : null;
+
   const result = await db.execute(sql`
     SELECT
       e.id                        AS "eventId",
@@ -47,6 +55,7 @@ async function loadEdges(projectId: string): Promise<LineageEdgeRow[]> {
     WHERE e.project_id = ${projectId}::uuid
       AND e.status = 'posted'
       AND e.voided_at IS NULL
+      AND (${cutoff}::timestamptz IS NULL OR e.occurred_at <= ${cutoff}::timestamptz)
     ORDER BY e.occurred_at ASC, m.line_number ASC
   `);
 
@@ -77,15 +86,29 @@ export type TraceNode = {
  * supersedes this for eligibility, and why apportioned composition is labelled
  * SOURCE-DECLARED in the UI (spec §5.4).
  */
+export type TraceOptions = {
+  /**
+   * How much to attribute. Defaults to what the container holds now.
+   *
+   * Required for anything that has already left: a cylinder emptied into a destruction
+   * unit holds nothing, so tracing its *current* balance would attribute nothing and
+   * the batch would appear to have come from nowhere.
+   */
+  quantity?: Decimal;
+  /** Ignore movements after this instant. */
+  asOf?: Date;
+};
+
 export async function traceBackward(
   projectId: string,
   containerId: string,
+  options: TraceOptions = {},
 ): Promise<{
   contributions: Contribution[];
   edges: LineageEdgeRow[];
   visited: string[];
 }> {
-  const edges = await loadEdges(projectId);
+  const edges = await loadEdges(projectId, options.asOf);
 
   // Everything that ever flowed INTO a given container, in time order.
   const inbound = new Map<string, LineageEdgeRow[]>();
@@ -129,12 +152,16 @@ export async function traceBackward(
     }
   }
 
-  const balanceRow = await db.execute(
-    sql`SELECT container_balance(${containerId}::uuid) AS b`,
-  );
-  const balance = parseDecimal((balanceRow.rows[0] as { b: string }).b ?? "0");
+  let share = options.quantity;
 
-  walk(containerId, balance, 0);
+  if (share === undefined) {
+    const balanceRow = await db.execute(
+      sql`SELECT container_balance(${containerId}::uuid, ${options.asOf?.toISOString() ?? null}::timestamptz) AS b`,
+    );
+    share = parseDecimal((balanceRow.rows[0] as { b: string }).b ?? "0");
+  }
+
+  walk(containerId, share, 0);
 
   return {
     contributions: [...contributions.entries()].map(([recoveryEventId, quantity]) => ({
@@ -228,8 +255,9 @@ export async function traceForward(
 export async function apportionedComposition(
   projectId: string,
   containerId: string,
+  options: TraceOptions = {},
 ): Promise<{ code: string; quantity: string }[]> {
-  const { contributions } = await traceBackward(projectId, containerId);
+  const { contributions } = await traceBackward(projectId, containerId, options);
 
   const recoveryIds = contributions
     .map((c) => c.recoveryEventId)
@@ -277,8 +305,9 @@ export type ContributingRecovery = {
 export async function contributingRecoveries(
   projectId: string,
   containerId: string,
+  options: TraceOptions = {},
 ): Promise<ContributingRecovery[]> {
-  const { contributions } = await traceBackward(projectId, containerId);
+  const { contributions } = await traceBackward(projectId, containerId, options);
   const ids = contributions
     .map((c) => c.recoveryEventId)
     .filter((id): id is string => Boolean(id));

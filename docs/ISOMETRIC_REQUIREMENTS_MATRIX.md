@@ -127,7 +127,7 @@ supplies it.
 | REQ-76 | §TBC | Backward trace from destruction to every contributing recovery | lineage edges | MaterialMovement | Yes | System | — | Terminates; no cycles | Lineage report | ✅ | ✅ |
 | REQ-77 | §TBC | Verifier has read-only access to all of the above | role = verifier | User | Yes | RBAC | — | No write permission grants | — | ✅ | ✅ |
 | REQ-78 | §TBC | Period cannot be declared ready while blocking issues remain | readiness checks | ReportingPeriod | Yes | System | — | Lock blocked by open blocking exceptions | Readiness | ✅ | ✅ |
-| REQ-79 | §TBC | Exportable verification package covering the full dataset | archive contents | — | Yes | Job | All evidence | Package completeness check | Verification package | ☐ | ☐ |
+| REQ-79 | §TBC | Exportable verification package covering the full dataset | archive contents | — | Yes | Job | All evidence | Package completeness check | Verification package | ✅ | ✅ |
 
 ---
 
